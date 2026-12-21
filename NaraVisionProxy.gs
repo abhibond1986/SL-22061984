@@ -13,13 +13,18 @@
  *   relay the result back to the Flutter web app.
  *
  * DEPLOYMENT:
- *   1. Open your existing Apps Script project (same one used for sync/alerts)
+ *   1. Open the separate "Nara Router" Apps Script project — NOT the main
+ *      sync/alerts backend. The app keeps the two URLs apart on purpose
+ *      (NaraVision.kPrefsProxyUrl); this file lives alongside Main.gs there.
  *   2. Create a new file: NaraVisionProxy.gs
  *   3. Paste this entire code
- *   4. Set Script Properties (File → Project properties → Script properties):
+ *   4. Set Script Properties (Project Settings ⚙ → Script Properties):
  *      - NARA_API_KEY: Your NaraRouter API key (starts with sk-nry-)
- *   5. Re-deploy the web app (Deploy → New deployment → Web app)
- *      OR update existing deployment (Deploy → Manage deployments → Edit)
+ *      - NARA_MODEL (optional): mistral-medium-free (default if unset)
+ *        or glm-5.3-flash-free. Any other value is rejected by the app.
+ *   5. Deploy → Manage deployments → Edit (pencil) → Version: New version →
+ *      Deploy. This keeps the /exec URL unchanged. A brand-new deployment
+ *      gives a new URL and breaks NaraVision.defaultProxyUrl in the app.
  *
  * ACTIONS HANDLED:
  *   - analyzeImageNara: Proxy a vision API call to router.bynara.id
@@ -30,8 +35,8 @@
  *   - No file storage or external data retention
  *
  * @author SAIL Safety Lens Team
- * @version 1.0
- * @date 2026-08-19
+ * @version 1.1
+ * @date 2026-12-21
  */
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -195,8 +200,10 @@ function testNaraVisionProxy() {
   const testData = {
     action: 'analyzeImageNara',
     model: 'mistral-medium-free',
-    imageBase64: '/9j/4AAQSkZJRg...', // Truncated for brevity
-    prompt: 'Test prompt',
+    // Real 32x32 JPEG (blue circle on yellow), ~1.2 KB. Verified 2026-12-21:
+    // mistral-medium-free answers 200 with a correct description.
+    imageBase64: '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAgACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDsap3+q2Om7ftlykbN0Xkt35wOccHmjV77+zdLuLsLuaNflGMjcTgZ9skV5bc3E13cPPcSGSVzlmPevHyLIv7S5qlSVoLTTds0q1eTRbnp9jrem6hKYrW6R5OykFSfoCBnp2q/XjyO0bq6MVdTlWU4IPqK9L8Nam+q6Ss03+uRjHIcYDEYOfyI/HNa55w+svgq1GTcNnfdP5dBUqvPoyfXbJ9Q0a5toj+8dQVHqQQQPxxivLXRo3ZHUq6nDKwwQfQ17DWTqvh3T9Vl82ZHjm4zJEcFgOxzkfjjPAo4fzyGXqVGsvcbvdbp7fcFWlz6o8yr0nwlp82n6Mq3AKySuZSjDBXIAAP4DP44o07wtpun3AnVZJpFIKGVgdp9QAAPz9K2q1z/AD+njqaw+HXu7tvr5L+v+CqVJxd2f//Z',
+    prompt: 'Describe this image in one short sentence.',
     maxTokens: 100,
   };
 
