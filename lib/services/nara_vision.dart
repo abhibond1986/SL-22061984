@@ -207,9 +207,9 @@ class NaraVision {
   ///   • glm-5.3-flash-free   — Zhipu AI, 256K ctx, text+image, ~178 tok/s,
   ///                            ~0.82s first token ($0.01 in / $0.03 out PAYG)
   /// mistral-medium-free replaces the dead 'mistral-medium-3-5' slug and is the
-  /// stronger reasoner, so it leads; GLM Flash is the fast fallback. The older
-  /// slugs stay at the end of [availableModels] as last-resort fallbacks — a dead
-  /// one costs a single round trip per session (see `_unavailableModels`).
+  /// stronger reasoner, so it leads; GLM Flash is the fast fallback. Both were
+  /// verified live through the proxy on 2026-12-21; the older slugs were
+  /// removed after they returned 404 (see [availableModels]).
   static const String defaultModel = 'mistral-medium-free';
 
   /// Models offered in the Admin panel dropdown.
@@ -233,11 +233,15 @@ class NaraVision {
     // Order matters: analyzeImage walks this list after the selected model.
     {'id': 'mistral-medium-free', 'name': 'Mistral Medium Free (256K ctx — default, strongest)'},
     {'id': 'glm-5.3-flash-free',  'name': 'GLM 5.3 Flash Free (256K ctx — fastest, Zhipu AI)'},
-    // Older slugs, kept only as last-resort fallbacks. mistral-medium-3-5 was
-    // removed: it has 400'd since 2026-09-02 and mistral-medium-free replaces it.
-    {'id': 'stepfun-3.7-flash',   'name': 'StepFun 3.7 Flash (262K ctx — legacy fallback)'},
-    {'id': 'agnes-2.0-flash',     'name': 'Agnes 2.0 Flash (512K ctx — legacy fallback)'},
-    {'id': 'agnes-2.5-flash',     'name': 'Agnes 2.5 Flash (512K ctx — legacy fallback)'},
+    // VERIFIED LIVE 2026-12-21 through the deployed proxy with a test image:
+    //   mistral-medium-free  → 200, correct description, 1265ms
+    //   glm-5.3-flash-free   → 200, correct description, 1831ms (also returns
+    //                          `reasoning_content`, which adds output tokens)
+    // RECHECKED 2026-12-21 with two small (128px) images each: both models
+    // above answered 200 and described both images correctly.
+    // REMOVED — each answered HTTP 404 "The requested model does not exist" on
+    // both images: mistral-medium-3-5, stepfun-3.7-flash, agnes-2.0-flash,
+    // agnes-2.5-flash, mimo-v2.5-free.
   ];
 
   static SharedPreferences? _prefs;

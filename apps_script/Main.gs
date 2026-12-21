@@ -169,8 +169,8 @@ function doPost(e) {
  *                 here does not fail loudly; the device just ignores it.
  *
  * Valid naraModel values:
- *   mistral-medium-free (default), glm-5.3-flash-free,
- *   stepfun-3.7-flash, agnes-2.0-flash, agnes-2.5-flash (legacy fallbacks)
+ *   mistral-medium-free (default), glm-5.3-flash-free
+ *   (both verified live 2026-12-21; stepfun/agnes now 404 on NaraRouter)
  *
  * OMISSION IS SAFE, EMPTY IS ALSO SAFE. The app treats an absent field as "the
  * server has no opinion" and leaves the local value alone; the length and
@@ -301,10 +301,7 @@ function doGet(e) {
 function testDeployment() {
   const VALID_MODELS = [
     'mistral-medium-free',
-    'glm-5.3-flash-free',
-    'stepfun-3.7-flash',
-    'agnes-2.0-flash',
-    'agnes-2.5-flash'
+    'glm-5.3-flash-free'
   ];
 
   Logger.log('════════════════════════════════════════════');
