@@ -198,7 +198,19 @@ class NaraVision {
   /// and "not available" from a router is frequently temporary — a provider
   /// re-adds a model without announcement. Removing it would make its return
   /// undiscoverable. Re-promote it here the moment it answers again.
-  static const String defaultModel = 'stepfun-3.7-flash';
+  ///
+  /// ★ CHANGED 2026-12-21: 'stepfun-3.7-flash' → 'mistral-medium-free'.
+  ///
+  /// Nara's models page now lists two Free-tagged, Vision-capable models:
+  ///   • mistral-medium-free  — Mistral, 256K ctx, text+image+doc, ~231 tok/s,
+  ///                            ~1.2s first token ($0.15 in / $0.75 out PAYG)
+  ///   • glm-5.3-flash-free   — Zhipu AI, 256K ctx, text+image, ~178 tok/s,
+  ///                            ~0.82s first token ($0.01 in / $0.03 out PAYG)
+  /// mistral-medium-free replaces the dead 'mistral-medium-3-5' slug and is the
+  /// stronger reasoner, so it leads; GLM Flash is the fast fallback. The older
+  /// slugs stay at the end of [availableModels] as last-resort fallbacks — a dead
+  /// one costs a single round trip per session (see `_unavailableModels`).
+  static const String defaultModel = 'mistral-medium-free';
 
   /// Models offered in the Admin panel dropdown.
   ///
@@ -217,14 +229,15 @@ class NaraVision {
   /// These four are the complete intersection: every model tagged Vision on the
   /// Free plan. Do not add a slug without checking BOTH columns.
   static const List<Map<String, String>> availableModels = [
-    // Label updated 2026-09-07 — see [defaultModel]. Kept in the list on
-    // purpose despite being unavailable on this account: it is the strongest
-    // model here, "not available" is often temporary, and an admin needs to be
-    // able to re-test it without a code change.
-    {'id': 'mistral-medium-3-5', 'name': 'Mistral Medium 3.5 (256K ctx — strongest, but NOT AVAILABLE on this account since 02-09)'},
-    {'id': 'stepfun-3.7-flash',  'name': 'StepFun 3.7 Flash (262K ctx — default)'},
-    {'id': 'agnes-2.0-flash',    'name': 'Agnes 2.0 Flash (512K ctx — fastest tier)'},
-    {'id': 'agnes-2.5-flash',    'name': 'Agnes 2.5 Flash (512K ctx)'},
+    // ★ 2026-12-21 — current Free + Vision models from Nara's models page.
+    // Order matters: analyzeImage walks this list after the selected model.
+    {'id': 'mistral-medium-free', 'name': 'Mistral Medium Free (256K ctx — default, strongest)'},
+    {'id': 'glm-5.3-flash-free',  'name': 'GLM 5.3 Flash Free (256K ctx — fastest, Zhipu AI)'},
+    // Older slugs, kept only as last-resort fallbacks. mistral-medium-3-5 was
+    // removed: it has 400'd since 2026-09-02 and mistral-medium-free replaces it.
+    {'id': 'stepfun-3.7-flash',   'name': 'StepFun 3.7 Flash (262K ctx — legacy fallback)'},
+    {'id': 'agnes-2.0-flash',     'name': 'Agnes 2.0 Flash (512K ctx — legacy fallback)'},
+    {'id': 'agnes-2.5-flash',     'name': 'Agnes 2.5 Flash (512K ctx — legacy fallback)'},
   ];
 
   static SharedPreferences? _prefs;

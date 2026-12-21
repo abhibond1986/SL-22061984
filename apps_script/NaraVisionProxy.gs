@@ -48,14 +48,11 @@ function getNaraConfig_() {
     // Used when the client sends no model of its own — which is the normal case
     // for a web device that has never synced its prefs.
     //
-    // FALLING BACK TO mimo-v2.5-free IS DELIBERATE. The obvious fallback,
-    // NaraVision.defaultModel = 'mistral-medium-3-5', is the MOST expensive
-    // model on Nara's list ($0.30 in / $1.51 out per 1M, no discount), while
-    // mimo carries a 0.1x multiplier. Nara meters a shared daily TOKEN quota,
-    // not requests, so an unconfigured default that happens to be the costly
-    // one drains everyone's allowance ~30x faster and fails silently — the
-    // scans keep working right up until the quota is gone.
-    model: props.getProperty('NARA_MODEL') || 'mimo-v2.5-free',
+    // ★ 2026-12-21: fallback is mistral-medium-free (Free + Vision on Nara's
+    // models page). The old fallback, mimo-v2.5-free, is NOT on the Free plan
+    // and returned HTTP 402 on every scan. Keep in step with
+    // NaraVision.defaultModel in lib/services/nara_vision.dart.
+    model: props.getProperty('NARA_MODEL') || 'mistral-medium-free',
   };
 }
 
@@ -197,7 +194,7 @@ function handleAnalyzeImageNara_(data) {
 function testNaraVisionProxy() {
   const testData = {
     action: 'analyzeImageNara',
-    model: 'mistral-medium-3-5',
+    model: 'mistral-medium-free',
     imageBase64: '/9j/4AAQSkZJRg...', // Truncated for brevity
     prompt: 'Test prompt',
     maxTokens: 100,

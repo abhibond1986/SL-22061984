@@ -165,13 +165,12 @@ function doPost(e) {
  *                 and also rejects any value that is not one of the five IDs
  *                 in NaraVision.availableModels (listed below). A rejected
  *                 model silently leaves the device on NaraVision.defaultModel,
- *                 which is mistral-medium-3-5 — the MOST expensive model on
- *                 Nara's list. So a typo here does not fail loudly; it just
- *                 drains the shared token quota several times faster.
+ *                 which is mistral-medium-free (updated 2026-12-21). So a typo
+ *                 here does not fail loudly; the device just ignores it.
  *
  * Valid naraModel values:
- *   mistral-medium-3-5, stepfun-3.7-flash, agnes-2.0-flash,
- *   agnes-2.5-flash, mimo-v2.5-free
+ *   mistral-medium-free (default), glm-5.3-flash-free,
+ *   stepfun-3.7-flash, agnes-2.0-flash, agnes-2.5-flash (legacy fallbacks)
  *
  * OMISSION IS SAFE, EMPTY IS ALSO SAFE. The app treats an absent field as "the
  * server has no opinion" and leaves the local value alone; the length and
@@ -186,7 +185,7 @@ function handleGetMasterData_(data) {
     const payload = {
       // ── NaraRouter (Tier 1b) ──────────────────────────────────────
       naraApiKey: props.getProperty('NARA_API_KEY') || '',
-      naraModel:  props.getProperty('NARA_MODEL') || 'mimo-v2.5-free',
+      naraModel:  props.getProperty('NARA_MODEL') || 'mistral-medium-free',
 
       // ── Other providers ───────────────────────────────────────────
       // Only served if set in THIS project's Script Properties. Leave them
@@ -233,7 +232,7 @@ function handleGetAiKeys_(data) {
       openRouterApiKey2:  props.getProperty('OPENROUTER_API_KEY_2') || '',
       groqApiKey:         props.getProperty('GROQ_API_KEY') || '',
       naraApiKey:         props.getProperty('NARA_API_KEY') || '',
-      naraModel:          props.getProperty('NARA_MODEL') || 'mimo-v2.5-free'
+      naraModel:          props.getProperty('NARA_MODEL') || 'mistral-medium-free'
     };
 
     Logger.log('getAiKeys: served keys (gemini=' +
@@ -261,7 +260,7 @@ function handleGetAiKeys_(data) {
 function doGet(e) {
   const props = PropertiesService.getScriptProperties();
   const naraSet = !!props.getProperty('NARA_API_KEY');
-  const model = props.getProperty('NARA_MODEL') || 'mimo-v2.5-free (default)';
+  const model = props.getProperty('NARA_MODEL') || 'mistral-medium-free (default)';
 
   const html =
     '<!DOCTYPE html><html><head><title>Safety Lens — Nara Proxy</title><style>'
@@ -301,11 +300,11 @@ function doGet(e) {
  */
 function testDeployment() {
   const VALID_MODELS = [
-    'mistral-medium-3-5',
+    'mistral-medium-free',
+    'glm-5.3-flash-free',
     'stepfun-3.7-flash',
     'agnes-2.0-flash',
-    'agnes-2.5-flash',
-    'mimo-v2.5-free'
+    'agnes-2.5-flash'
   ];
 
   Logger.log('════════════════════════════════════════════');
@@ -329,11 +328,11 @@ function testDeployment() {
   // 2. Model is one the app will actually accept.
   const model = (props.getProperty('NARA_MODEL') || '').trim();
   if (!model) {
-    Logger.log('NARA_MODEL: unset — will serve mimo-v2.5-free (cheapest). Fine.');
+    Logger.log('NARA_MODEL: unset — will serve mistral-medium-free (default). Fine.');
   } else if (VALID_MODELS.indexOf(model) === -1) {
     Logger.log('NARA_MODEL: "' + model + '" is NOT in NaraVision.availableModels. '
-        + 'The app will discard it and fall back to mistral-medium-3-5, the '
-        + 'most expensive option. Valid: ' + VALID_MODELS.join(', '));
+        + 'The app will discard it and fall back to mistral-medium-free. '
+        + 'Valid: ' + VALID_MODELS.join(', '));
   } else {
     Logger.log('NARA_MODEL: ok (' + model + ')');
   }
@@ -362,7 +361,7 @@ function testDeployment() {
   if (naraKey.indexOf('sk-nry-') === 0) {
     try {
       const probe = handleAnalyzeImageNara_({
-        model: model || 'mimo-v2.5-free',
+        model: model || 'mistral-medium-free',
         prompt: 'Reply with the single word OK.',
         imageBase64: '/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsL'
             + 'DBkSEw8UHRofGh0aHBwkLicjIiwmHBwoNyk6PTU/PT8/PT8/Pz8/Pz8/Pz8/Pz8/'
