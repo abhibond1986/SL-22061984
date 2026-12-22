@@ -84,16 +84,21 @@ const SHEET_KNOWLEDGE = 'knowledge';
 // gemini-2.0-flash: fastest response (~3-8s), highest free quota, most stable
 // gemini-2.5-flash: smarter but slower (~8-15s), lower quota, newer = less stable
 // gemini-2.0-flash-lite: ultra-fast but less accurate
-const GOOGLE_MODELS    = ['gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-2.0-flash-lite'];
-const GOOGLE_MODEL     = 'gemini-2.0-flash';  // free tier — most reliable primary
+// ★ 2026-12-22: ALL THREE previous IDs were dead (Google deprecations page:
+// 2.0-flash / 2.0-flash-lite shut down 2026-06-01, 2.5-flash 2026-12-01).
+// Same live models as the app's Tier 1, Lite first. Redeploy to take effect.
+const GOOGLE_MODELS    = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+const GOOGLE_MODEL     = 'gemini-3.1-flash-lite';  // free tier — most reliable primary
 // ★ v22: Use a DIFFERENT provider on OpenRouter so it's a true fallback
 // when Google Gemini quota is exhausted.
 // NOTE this comment used to recommend nvidia/nemotron-nano-12b-v2-vl:free, which
 // (a) was never the value of OPENROUTER_MODEL below and (b) no longer exists on
 // OpenRouter as of 2026-09-03. Left as a warning: the constant is the truth, the
 // comment beside it was not.
-const OPENROUTER_MODEL = 'google/gemini-2.5-flash'; // best free-tier vision via OpenRouter
-const OPENROUTER_MODEL_PAID = 'anthropic/claude-sonnet-4'; // paid fallback if free fails
+// ★ 2026-12-22: was 'google/gemini-2.5-flash' — /endpoints now 404 on
+// OpenRouter, and it was never free. The 'anthropic/claude-sonnet-4' PAID
+// fallback is removed too: the app runs on free models only.
+const OPENROUTER_MODEL = 'nvidia/nemotron-3.5-super-vl:free'; // free vision, NVIDIA
 
 // The authoritative sheet header list. upsertIncident() only writes columns
 // that appear here, and getSheet() repairs the header row to match, so ANY app
@@ -1552,7 +1557,7 @@ function callOpenRouterText(prompt) {
 
 function callOpenRouterImageUrl(imageUrl, prompt) {
   // Try free model first, then paid fallback
-  var models = [OPENROUTER_MODEL, OPENROUTER_MODEL_PAID];
+  var models = [OPENROUTER_MODEL];  // paid fallback removed 2026-12-22
   for (var mi = 0; mi < models.length; mi++) {
     var modelName = models[mi];
     try {
@@ -1602,7 +1607,7 @@ function callOpenRouterImageUrl(imageUrl, prompt) {
 // ★ v22: OpenRouter with base64 data URL — tries free model then paid fallback
 function callOpenRouterImageBase64(base64, mimeType, prompt) {
   const dataUrl = 'data:' + (mimeType || 'image/jpeg') + ';base64,' + base64;
-  var models = [OPENROUTER_MODEL, OPENROUTER_MODEL_PAID];
+  var models = [OPENROUTER_MODEL];  // paid fallback removed 2026-12-22
   for (var mi = 0; mi < models.length; mi++) {
     var modelName = models[mi];
     try {

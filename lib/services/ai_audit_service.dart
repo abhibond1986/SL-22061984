@@ -97,8 +97,9 @@ class AiAuditService {
     }
   }
 
-  /// Run audit analysis — uses Groq Scout (llama-4-scout-17b-16e)
-  /// Primary vision model = Groq Scout, Secondary = OpenRouter Nemotron 30B
+  /// Run audit analysis — primary = Groq Qwen 3.8 27B, secondary = OpenRouter
+  /// Nemotron 3.5 Super VL (both updated 2026-12-22; the Llama 4 and Nemotron
+  /// 30B Omni models previously named here are shut down / down).
   /// This gives a real two-model comparison in the admin panel.
   static Future<Map<String, dynamic>?> _runAuditAnalysis(
       Uint8List bytes, String primarySource) async {
@@ -139,7 +140,10 @@ Respond ONLY with JSON.''';
     try {
       final base64Image = base64Encode(bytes);
       final dataUrl = 'data:image/jpeg;base64,$base64Image';
-      const model = 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free';
+      // ★ 2026-12-22: was nemotron-3-nano-omni-30b-a3b-reasoning:free, whose
+      // only endpoint is down (status -5, 5% uptime over a day). Nemotron 3.5
+      // Super VL is the live free NVIDIA vision model (also Tier 2 of the scan).
+      const model = 'nvidia/nemotron-3.5-super-vl:free';
 
       final response = await http.post(
         Uri.parse('https://openrouter.ai/api/v1/chat/completions'),
@@ -188,9 +192,20 @@ Respond ONLY with JSON.''';
       // without an app rebuild. If Groq retires this default and returns 404
       // ("Audit model failed — skipping"), set 'groq_audit_model' in prefs to a
       // current vision model from https://console.groq.com/docs/models
-      final model = (prefs.getString('groq_audit_model') ?? '').trim().isNotEmpty
-          ? prefs.getString('groq_audit_model')!.trim()
-          : 'meta-llama/llama-4-maverick-17b-128e-instruct';
+      //
+      // ★ 2026-12-22: default was meta-llama/llama-4-maverick-17b-128e-instruct,
+      // SHUT DOWN by Groq on 2026-03-09 — this path had 404'd for nine months.
+      // qwen/qwen3.8-27b is Groq's current multimodal model on the Free plan.
+      // A saved pref naming any retired Groq model is ignored for the same reason.
+      const retired = {
+        'meta-llama/llama-4-maverick-17b-128e-instruct',
+        'meta-llama/llama-4-scout-17b-16e-instruct',
+        'qwen/qwen3.6-27b',
+      };
+      final savedModel = (prefs.getString('groq_audit_model') ?? '').trim();
+      final model = savedModel.isNotEmpty && !retired.contains(savedModel)
+          ? savedModel
+          : 'qwen/qwen3.8-27b';
 
       final response = await http.post(
         Uri.parse('https://api.groq.com/openai/v1/chat/completions'),

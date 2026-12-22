@@ -828,3 +828,39 @@ class MamrTally {
     }
   }
 }
+
+/// ★ 2026-12-22 (owner request): MAMR stays INVISIBLE to a user until the
+/// admin has uploaded the MAMR list for that user's own plant/unit.
+///
+/// "Uploaded" means the plant's register has at least one ACTIVE area
+/// ([MamrRegister.isEmpty] is false) — an all-deactivated register is not a
+/// list anyone can file against, so it does not unlock the feature either.
+///
+/// Who sees MAMR before that:
+///  * the super admin — they are the one uploading, and must be able to test;
+///  * an SED of ANY plant — the plant-scoped manager who maintains the list.
+///
+/// Org-level users (SSO, or an account whose plant/unit resolves to no
+/// plant code) have no "own" plant, so for them the feature unlocks as soon
+/// as ANY plant's list is uploaded — the same set [MamrService.fileablePlants]
+/// already offers them.
+///
+/// Pure so it runs on the plain VM (tools/mamr_core_test.dart).
+class MamrVisibility {
+  const MamrVisibility._();
+
+  static bool decide({
+    required bool isAdmin,
+    required bool isSed,
+    required bool seesAllPlants,
+    required String ownPlant,
+    required Iterable<MamrRegister> registers,
+  }) {
+    if (isAdmin || isSed) return true;
+    final own = ownPlant.trim().toUpperCase();
+    if (seesAllPlants || own.isEmpty) {
+      return registers.any((r) => r.plant.isNotEmpty && !r.isEmpty);
+    }
+    return registers.any((r) => r.plant.trim().toUpperCase() == own && !r.isEmpty);
+  }
+}

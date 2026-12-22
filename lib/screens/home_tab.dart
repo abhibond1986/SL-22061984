@@ -93,6 +93,9 @@ class _HomeTabState extends State<HomeTab> {
     RealtimeSync.incidentsRevision.addListener(_onRealtime);
     AdminMasterData.revision.addListener(_onRealtime);
     MamrService.revision.addListener(_loadMyMamrArea);
+    // ★ 2026-12-22: the MAMR shortcut and card follow the visibility rule
+    // (hidden until the admin uploads this user's plant list).
+    MamrService.visibleForCurrentUser.addListener(_rebuild);
     _loadMyMamrArea();
     // ★ 2026-10-27: "You are the MAMR of this area" popup for declarations
     // the person has not acknowledged yet (e.g. uploaded while they were
@@ -136,6 +139,7 @@ class _HomeTabState extends State<HomeTab> {
   @override
   void dispose() {
     MamrService.revision.removeListener(_loadMyMamrArea);
+    MamrService.visibleForCurrentUser.removeListener(_rebuild);
     AssignmentNotifications.state.removeListener(_maybeShowDeclarations);
     I18n.instance.removeListener(_rebuild);
     RealtimeSync.incidentsRevision.removeListener(_onRealtime);
@@ -442,11 +446,12 @@ class _HomeTabState extends State<HomeTab> {
                   // MAMR — My Area My Responsibility: the user's own area(s)
                   // first, then the plant's full area list. Top of Home because
                   // it is the reason most users open the app now.
-                  MamrHomeCard(
-                    user: widget.user,
-                    incidents: _incidents,
-                    onReport: () => widget.onTabChange(AppTabs.aiScan),
-                  ),
+                  if (MamrService.visibleForCurrentUser.value)
+                    MamrHomeCard(
+                      user: widget.user,
+                      incidents: _incidents,
+                      onReport: () => widget.onTabChange(AppTabs.aiScan),
+                    ),
                   // Above the stats: this is the one thing on the home screen that
                   // is addressed to the person reading it. Renders nothing at all
                   // when they have no assignments, so it costs non-investigators
@@ -963,12 +968,18 @@ class _HomeTabState extends State<HomeTab> {
         _sectionTitle(sl, I18n.t('home.quickActions'), Icons.flash_on_rounded),
         const SizedBox(height: 10),
         Row(children: [
-          Expanded(child: _actionCard(sl,
-              icon: Icons.camera_alt_rounded,
-              label: I18n.t('home.startScan'),
-              color: const Color(0xFF8B5CF6),
-              onTap: () => widget.onTabChange(AppTabs.aiScan))),
-          const SizedBox(width: 8),
+          // ★ 2026-12-22: this opens the MAMR tab, which stays hidden until the
+          // admin uploads the user's plant list — and _changeTab refuses a
+          // hidden tab, so the card would do nothing. Near Miss then takes the
+          // full row (same pattern as the SOP Scan card below).
+          if (MamrService.visibleForCurrentUser.value) ...[
+            Expanded(child: _actionCard(sl,
+                icon: Icons.camera_alt_rounded,
+                label: I18n.t('home.startScan'),
+                color: const Color(0xFF8B5CF6),
+                onTap: () => widget.onTabChange(AppTabs.aiScan))),
+            const SizedBox(width: 8),
+          ],
           Expanded(child: _actionCard(sl,
               icon: Icons.warning_amber_rounded,
               label: I18n.t('home.reportNearMiss'),

@@ -16,6 +16,7 @@ import '../services/admin_master_data.dart';
 import '../services/plant_scope.dart';
 import '../services/scan_jobs.dart';
 import '../services/notification_service.dart';
+import '../services/mamr_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'login_screen.dart';
 import 'home_tab.dart';
@@ -55,17 +56,30 @@ class _HomeScreenState extends State<HomeScreen>
     AdminMasterData.revision.addListener(_onMasterDataChanged);
     // ★ 2026-10-30: My Profile edits refresh the copy this shell hands out.
     currentUserRevision.addListener(_reloadUser);
+    // ★ 2026-12-22: MAMR appears only once the admin has uploaded the MAMR
+    // list for this user's plant/unit. An upload arriving by pull or realtime
+    // bumps MamrService.revision; the visibility notifier then flips and the
+    // nav bar gains (or loses) the tab without a restart.
+    MamrService.revision.addListener(_refreshMamrVisibility);
+    MamrService.visibleForCurrentUser.addListener(_onMasterDataChanged);
+  }
+
+  void _refreshMamrVisibility() {
+    MamrService.refreshVisibility(_user).catchError((_) => false);
   }
 
   Future<void> _reloadUser() async {
     final u = await LocalDB.getCurrentUser();
     if (mounted) setState(() => _user = u);
+    _refreshMamrVisibility();
   }
 
   @override
   void dispose() {
     AdminMasterData.revision.removeListener(_onMasterDataChanged);
     currentUserRevision.removeListener(_reloadUser);
+    MamrService.revision.removeListener(_refreshMamrVisibility);
+    MamrService.visibleForCurrentUser.removeListener(_onMasterDataChanged);
     _tabAnim.dispose();
     super.dispose();
   }
@@ -119,7 +133,7 @@ class _HomeScreenState extends State<HomeScreen>
   /// see an unchanged key for a changed meaning and refuse to swap the child.
   List<int> get _visibleTabs => [
         AppTabs.home,
-        AppTabs.aiScan,
+        if (MamrService.visibleForCurrentUser.value) AppTabs.aiScan,
         AppTabs.nearMiss,
         if (_canSeeSopScan) AppTabs.sopScan,
         AppTabs.askAi,
@@ -129,6 +143,7 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _loadUser() async {
     final u = await LocalDB.getCurrentUser();
     if (mounted) setState(() => _user = u);
+    _refreshMamrVisibility();
     // ★ 2026-11-04: no post-login permission sheet any more (it made every
     // permission ask twice: our sheet, then the browser / phone prompt). The
     // device asks once, the first time camera / mic / GPS is used. Only the
@@ -146,6 +161,8 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _signOut() async {
+    // ★ 2026-12-22: the next person to sign in here must not inherit MAMR.
+    MamrService.visibleForCurrentUser.value = false;
     // Drop any photo analysis before the session goes.
     //
     // The status overlay is mounted from MaterialApp.builder, so it sits above

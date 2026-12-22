@@ -218,7 +218,14 @@ class SopOcrService {
   /// Original reasoning, unchanged: the fast small model is the right pick.
   /// Transcription needs no reasoning, and a reasoning model would emit thinking
   /// tokens out of the same output budget the page text has to fit into.
-  static const String _ocrModel = 'dots-studio/dots-3-note-preview:free';
+  ///
+  /// ⚠⚠⚠ CHANGED A THIRD TIME 2026-12-22, SAME CAUSE. Dots3-Note was deleted
+  /// from OpenRouter (`/endpoints` → HTTP 404), so SOP page OCR was failing
+  /// outright again. Now Nemotron 3.5 Super VL — the hazard chain's Tier 2,
+  /// served by Nvidia, free, image input, `seed`/`temperature`/`top_p`
+  /// supported, max completion 131,072 (so 4096 below fits), and reasoning off
+  /// unless requested. The structural defect above is still open.
+  static const String _ocrModel = 'nvidia/nemotron-3.5-super-vl:free';
 
   /// Model chain for the TEXT-only passes (structuring, safety analysis).
   ///
@@ -244,7 +251,10 @@ class SopOcrService {
   static const List<String> _textModels = [
     'google/gemma-4-26b-a4b-it:free',
     'google/gemma-4-31b-it:free',
-    'dots-studio/dots-3-note-preview:free',
+    // Was Dots3-Note until 2026-12-22 (deleted from OpenRouter). Nemotron 3.5
+    // is the one live free non-Google entry, so it keeps position 3 meaningful
+    // when Google AI Studio (both Gemma entries' sole host) is the outage.
+    'nvidia/nemotron-3.5-super-vl:free',
   ];
 
   static const String _orEndpoint =

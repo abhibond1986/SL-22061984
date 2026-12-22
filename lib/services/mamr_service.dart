@@ -46,6 +46,37 @@ class MamrService {
   /// a constructor argument, because the tab's State can already exist.
   static final ValueNotifier<String> pendingArea = ValueNotifier<String>('');
 
+  /// ★ 2026-12-22: whether MAMR (bottom-nav tab, Reports → MAMR, Home
+  /// shortcuts, Profile section) is shown to the SIGNED-IN user. See
+  /// [MamrVisibility] for the rule: hidden until the admin uploads the MAMR
+  /// list for the user's own plant/unit.
+  ///
+  /// Starts FALSE, so MAMR never flashes into view for a user it is not meant
+  /// for; HomeScreen calls [refreshVisibility] on sign-in, on a user reload and
+  /// on every [revision] (an upload arriving by pull or realtime), so it turns
+  /// on by itself the moment the plant's list lands on the device.
+  static final ValueNotifier<bool> visibleForCurrentUser =
+      ValueNotifier<bool>(false);
+
+  static Future<bool> isVisibleFor(Map<String, dynamic>? user) async {
+    if (user == null) return false;
+    final isAdmin = PlantScope.isAdminUser(user);
+    final scope = await PlantScope.forUser(user);
+    return MamrVisibility.decide(
+      isAdmin: isAdmin,
+      isSed: !isAdmin && await isSed(user),
+      seesAllPlants: scope.seesAllPlants,
+      ownPlant: await userPlantCode(user),
+      registers: (await getAllRegisters()).values,
+    );
+  }
+
+  static Future<bool> refreshVisibility(Map<String, dynamic>? user) async {
+    final v = await isVisibleFor(user);
+    if (visibleForCurrentUser.value != v) visibleForCurrentUser.value = v;
+    return v;
+  }
+
   static const String _kPrefix = 'mamr_areas_';
   static const String _kSedKey = 'mamr_sed';
   static const String _kPrefsReg = 'mamr_register_';

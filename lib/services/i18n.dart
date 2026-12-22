@@ -298,6 +298,14 @@ class I18n extends ChangeNotifier {
     'profile.saved'        : 'Profile saved',
     'profile.savedUnprotected': 'Profile saved. Note: the next HR list refresh may overwrite it until the admin runs the profile update on the server.',
     'profile.saveFailed'   : 'Could not save: {err}',
+    // ★ 2026-12-22: Profile → MAMR section (shown once the plant list is uploaded).
+    'profile.mamr'         : 'MAMR — My Area My Responsibility',
+    'profile.mamrList'     : '{plant} MAMR list · {n} areas · updated {date}',
+    'profile.mamrYours'    : 'You are the MAMR for',
+    'profile.mamrNone'     : 'You are not named as MAMR for any area yet. If this is wrong, contact your plant SED.',
+    'profile.mamrWith'     : 'Shared with',
+    'profile.mamrSed'      : 'You are the SED (list manager) for {plants}',
+    'profile.mamrAuto'     : 'Updated automatically whenever the admin uploads a new MAMR list.',
   };
 
   // ──────────────────────────────────────────────────────────────
@@ -520,5 +528,12 @@ class I18n extends ChangeNotifier {
     'profile.saved'        : 'प्रोफ़ाइल सहेजी गई',
     'profile.savedUnprotected': 'प्रोफ़ाइल सहेजी गई। ध्यान दें: जब तक एडमिन सर्वर पर प्रोफ़ाइल अपडेट नहीं चलाते, अगली HR सूची इसे बदल सकती है।',
     'profile.saveFailed'   : 'सहेजा नहीं जा सका: {err}',
+    'profile.mamr'         : 'MAMR — मेरा क्षेत्र मेरी ज़िम्मेदारी',
+    'profile.mamrList'     : '{plant} MAMR सूची · {n} क्षेत्र · अद्यतन {date}',
+    'profile.mamrYours'    : 'आप इन क्षेत्रों के MAMR हैं',
+    'profile.mamrNone'     : 'आपका नाम अभी किसी क्षेत्र के MAMR के रूप में नहीं है। यह गलत हो तो अपने संयंत्र के SED से संपर्क करें।',
+    'profile.mamrWith'     : 'साथ में',
+    'profile.mamrSed'      : 'आप {plants} के SED (सूची प्रबंधक) हैं',
+    'profile.mamrAuto'     : 'एडमिन के नई MAMR सूची अपलोड करते ही यह अपने-आप अपडेट होता है।',
   };
 }

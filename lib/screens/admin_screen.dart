@@ -74,6 +74,7 @@ import 'employee_profile_screen.dart';
 // Reuse the same web/mobile download shim that pdf_export.dart uses
 import '../services/branding.dart';
 import 'admin/branding_panel.dart';
+import 'admin/spi_panel.dart';
 import '../services/pdf_export_stub.dart'
     if (dart.library.html) '../services/pdf_export_web.dart' as html; // ignore: avoid_web_libraries_in_flutter
 
@@ -143,6 +144,10 @@ class _AdminScreenState extends State<AdminScreen>
     // MAMR — My Area My Responsibility: per-plant area register + SED.
     _AdminModule(18,'mamr',      'MAMR Areas',         'Area responsibility',
         Icons.map_rounded,             Color(0xFF0F766E), true),
+    // ★ 2026-12-22: SPI methodology v5 — TESTING, admin console only. Not
+    // linked from any user screen; its data is not in the user master-data pull.
+    _AdminModule(19,'spi_v5',    'SPI v5 (Testing)',   'Safety Performance Index',
+        Icons.speed_rounded,           Color(0xFF1D4ED8), true),
   ];
 
   // ── Login state ─────────────────────────────────────────────────
@@ -943,6 +948,7 @@ class _AdminScreenState extends State<AdminScreen>
       case 16: return _moduleAiTelemetry(sl);
       case 17: return BrandingPanel(actor: _currentActor);
       case 18: return MamrAdminPanel(actor: _currentActor, superAdmin: true);
+      case 19: return SpiPanel(actor: _currentActor);
       default: return _modulePlaceholder(m, sl);
     }
   }
@@ -3266,8 +3272,8 @@ class _AdminScreenState extends State<AdminScreen>
           ),
         ),
         const SizedBox(height: 6),
-        Text('“Auto” tries Qwen 3.6 27B on Groq first, then MiniMax M3 and '
-             '30B Omni on OpenRouter, then Gemini. Free models can queue when '
+        Text('“Auto” tries Qwen 3.8 27B on Groq first, then Gemini, then '
+             'Nemotron 3.5 on OpenRouter, then NaraRouter. Free models can queue when '
              'busy. Pinning ONE model switches off every fallback — leave it on '
              'Auto unless you are diagnosing a specific model. '
              '(The Groq key above now serves BOTH near-miss text and image '
@@ -3490,14 +3496,14 @@ class _AdminScreenState extends State<AdminScreen>
                     fontSize: 9,
                     fontWeight: FontWeight.w600)),
             const SizedBox(height: 3),
-            Text('dots-3-note-preview:free',
+            Text('nemotron-3.5-super-vl:free',
                 style: TextStyle(
                     color: sl.text1,
                     fontSize: 10,
                     fontFamily: 'monospace',
                     fontWeight: FontWeight.w700)),
             const SizedBox(height: 3),
-            Text('AtlasCloud • MoE 16B active • 512k context • ~15s latency',
+            Text('NVIDIA • MoE 12B active • 1M context • Dots3-Note removed 2026-12-22 (deleted upstream)',
                 style: TextStyle(color: sl.text4, fontSize: 8.5)),
           ]),
         ),

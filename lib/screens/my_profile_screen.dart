@@ -8,6 +8,8 @@
 //    Saved with SupabaseService.updateOwnProfile (an UPDATE of those columns
 //    only) and marked in `self_edited_fields`, so the quarterly import keeps
 //    the user's value (UserImportRunner).
+//  * MAMR (2026-12-22): the user's MAMR areas, once the admin has uploaded
+//    their plant's list (MamrProfileCard). Hidden before that.
 //  * Device permissions: camera, microphone, location. Shows what the device
 //    or browser currently allows, and the user's own on/off choice
 //    (DevicePermissions). This is where the one-time post-login answer is
@@ -28,6 +30,7 @@ import '../services/local_db.dart';
 import '../services/supabase_service.dart';
 import '../services/validators.dart';
 import '../widgets/content_width.dart';
+import '../widgets/mamr_profile_card.dart';
 
 /// Bumped when the signed-in user's own record changes, so shells holding a
 /// copy of it (HomeScreen) can reload.
@@ -209,6 +212,10 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                     _card(sl, I18n.t('profile.yourDetails'),
                         Icons.edit_note_rounded, _editForm(sl)),
                     const SizedBox(height: 14),
+                    // ★ 2026-12-22: MAMR areas from the admin-uploaded plant
+                    // list. Renders nothing (no gap either — it carries its own
+                    // bottom margin) until that list exists for this plant.
+                    MamrProfileCard(user: _u),
                   ],
                   _card(sl, I18n.t('perm.section'),
                       Icons.verified_user_outlined, _permissions(sl)),

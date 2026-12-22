@@ -35,6 +35,8 @@ import '../widgets/content_width.dart';
 import '../services/local_db.dart';
 import '../services/supabase_service.dart';
 import '../services/supabase_config.dart';
+import '../widgets/mamr_profile_card.dart';
+
 
 class EmployeeProfileScreen extends StatefulWidget {
   /// Username to display. For imported employees this is the SAIL P.no, lower
@@ -292,6 +294,9 @@ class _EmployeeProfileScreenState extends State<EmployeeProfileScreen> {
                   _Row('Reports filed', _countsReady ? '$_reported' : '…'),
                 ]),
                 const SizedBox(height: 12),
+                // ★ 2026-12-22: this employee's MAMR areas, from the uploaded
+                // plant list. Nothing (and no gap) until that list exists.
+                MamrProfileCard(user: u, isSelf: false),
                 _section(sl, 'Record origin', [
                   _Row('Source',
                       _s(u['importSource']) == 'bulk_import'

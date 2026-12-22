@@ -46,10 +46,16 @@
 // Fallback chain. Flash models only: this is a text-summarisation task on a
 // short context, so Pro would cost far more for no accuracy gain, and the
 // free tier's Flash quota is what makes this feature free at all.
+//
+// ★ 2026-12-22: the previous list was ENTIRELY dead. Google's deprecations page:
+// gemini-2.0-flash and 2.0-flash-lite shut down 2026-06-01; gemini-2.5-flash
+// shut down 2026-12-01 (silently re-routed to 3.5 Flash-Lite). Replaced with the
+// same live Flash models the app's hazard scan uses, Lite first for quota.
+// Requires a REDEPLOY of the Apps Script web app to take effect.
 var DOCQA_MODELS = [
-  'gemini-2.0-flash',
-  'gemini-2.5-flash',
-  'gemini-2.0-flash-lite'
+  'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
+  'gemini-3.6-flash'
 ];
 
 // Apps Script hard-kills a request at 30 s (6 min for triggers, but a web app
@@ -231,7 +237,11 @@ function callGeminiText_(model, prompt, key) {
       temperature: 0.1,
       topP: 0.95,
       maxOutputTokens: 2048,
-      responseMimeType: 'application/json'
+      responseMimeType: 'application/json',
+      // Gemini 3.x thinks by default, and thinking tokens come out of the same
+      // 2048 budget as the JSON answer. "minimal" is the floor for 3.1/3.5/3.6
+      // and is what the app's hazard scan sends to the same models.
+      thinkingConfig: { thinkingLevel: 'minimal' }
     },
     // Safety filters must not block legitimate industrial hazard content.
     // Real SOPs describe molten metal burns, asphyxiation and crush injuries;

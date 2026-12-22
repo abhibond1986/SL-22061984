@@ -169,7 +169,16 @@ class GeminiVision {
   // Groq's. `qwen/qwen3.6-27b` also exists ON OpenRouter, but only as a PAID
   // model, so sending this slug with an OpenRouter key would bill credits.
   // It must go to api.groq.com with a Groq key. See _callGroqVision.
-  static const String _groqQwenVisionModel = 'qwen/qwen3.6-27b';
+  //
+  // ★ 2026-12-22: `qwen/qwen3.6-27b` → `qwen/qwen3.8-27b`. Groq SHUT 3.6 DOWN on
+  // 2026-09-14 (console.groq.com/docs/deprecations names 3.8 as "the direct
+  // successor: a 27B multimodal model with the same 131K context ... and JSON
+  // mode"), so Tier 0 had been calling a dead ID for three months — invisible,
+  // because the tier normally self-skips and its failures are swallowed. 3.8 is
+  // on Groq's Free plan at the same 8K TPM (docs/rate-limits, 2026-12-22), so
+  // the pre-flight arithmetic below is unchanged. UNMEASURED on this prompt.
+  static const String _groqQwenVisionModel = 'qwen/qwen3.8-27b';
+  static const String _groqQwen36Retired = 'qwen/qwen3.6-27b';
 
   // ── TIER 1 — OPENROUTER free vision models, tried in order ─────────────────
   // ⛔ RETIRED 2026-09-08 — `minimax/minimax-m3:free` NO LONGER EXISTS.
@@ -378,7 +387,9 @@ class GeminiVision {
   /// (2026-10-16). Both list it in `supported_parameters`; it stops tokens
   /// being spent on markdown fences and preamble. Only these — a provider that
   /// does not support it can 400 the whole request.
-  static const Set<String> _kJsonModeModels = {_orDotsModel, _orNemotron35Model};
+  ///
+  /// ★ 2026-12-22: [_orDotsModel] left — it no longer exists on OpenRouter.
+  static const Set<String> _kJsonModeModels = {_orNemotron35Model};
 
   /// Models whose request body should carry `reasoning: {enabled: false}`.
   ///
@@ -408,10 +419,12 @@ class GeminiVision {
   /// slug through this same request builder — so removing them here would quietly
   /// re-expose the 45s reasoning stall to the one admin who pinned Nemotron. A slug
   /// leaves this set only when it leaves the dropdown too.
+  ///
+  /// ★ 2026-12-22: [_orDotsModel] (deleted from OpenRouter) and
+  /// [_orNemotronModel] (endpoint down, 5% uptime) left the dropdown, so they
+  /// leave this set too, per the rule above.
   static const Set<String> _kReasoningOptOutModels = {
-    _orNemotronModel,
     _orGemma31bModel,
-    _orDotsModel,
     _orNemotron35Model,
   };
 
@@ -1762,9 +1775,17 @@ HOW TO USE IT:
             // ★ 2026-10-16: two deep again. Nemotron 3.5 Super VL (NVIDIA) is
             // the hedge partner Dots3 has lacked since MiniMax 404'd: started at
             // [_kOrHedgeAfter] if Dots3 is still silent, 10s + 20s ≤ 70s ceiling.
+            //
+            // ★ 2026-12-22: ONE deep again. Dots3-Note was DELETED from
+            // OpenRouter — `/api/v1/models/dots-studio/dots-3-note-preview:free
+            // /endpoints` is HTTP 404 (not the 200-with-zero-endpoints of a
+            // delisting; the record itself is gone), while the same call for
+            // Nemotron 3.5 returned 1 live Nvidia endpoint, 94.9% 1-day uptime.
+            // Every scan reaching this tier was spending its lead attempt on a
+            // 404. Nemotron 3.5 now leads alone; the 10s hedge has no partner
+            // until another non-Google free vision endpoint is verified.
             : const [
-                [_orDotsModel, 'Dots3-Note Preview (primary, free — AtlasCloud)'],
-                [_orNemotron35Model, 'Nemotron 3.5 Super VL (2nd, free — NVIDIA)'],
+                [_orNemotron35Model, 'Nemotron 3.5 Super VL (free — NVIDIA)'],
               ];
         // Drop any slug whose provider told us it was throttling within the last
         // minute — see [_applyOrCooldowns], which refuses to empty the chain and
@@ -2420,18 +2441,21 @@ HOW TO USE IT:
     // the `attempts` list in analyseImageBytes — this string has drifted twice.
     // Rewritten again 2026-09-08: MiniMax M3 was withdrawn from OpenRouter, so it
     // must not appear in a label that claims to describe what actually runs.
-    {'id': 'auto', 'name': 'Auto (Groq Qwen → Gemini → Dots3-Note → NaraRouter) — recommended'},
+    // Rewritten 2026-12-22: Dots3-Note deleted from OpenRouter; Nemotron 3.5 is
+    // the whole of Tier 2.
+    {'id': 'auto', 'name': 'Auto (Groq Qwen → Gemini → Nemotron 3.5 → NaraRouter) — recommended'},
     // Tier 0. Pinning it means Groq ONLY — no OpenRouter, no Gemini, no Nara —
     // so a Groq outage becomes a total loss of hazard analysis. 'auto' is the
     // right answer for almost everyone.
-    {'id': _groqQwenVisionModel, 'name': 'Qwen 3.6 27B on Groq (primary, separate quota)'},
+    {'id': _groqQwenVisionModel, 'name': 'Qwen 3.8 27B on Groq (primary, separate quota)'},
     // ── The one model actually in the Tier 2 chain ──────────────────────────
     // MiniMax M3 is NOT offered any more: it 404s. It is deliberately absent from
     // this list and present in [_retiredVisionPins] instead, which is the pairing
     // the ⚠ note above requires — offering a dead slug is how a device ends up
     // pinned to a model that can only fail, with the fallback chain disabled.
-    {'id': _orDotsModel,     'name': 'Dots3-Note Preview (free, OpenRouter primary, 512k ctx)'},
-    {'id': _orNemotron35Model, 'name': 'Nemotron 3.5 Super VL (free, OpenRouter 2nd — NVIDIA, new Oct 2026)'},
+    // Dots3-Note REMOVED 2026-12-22 (deleted from OpenRouter, HTTP 404) — it is
+    // in [_retiredVisionPins] instead, for the same reason as MiniMax above.
+    {'id': _orNemotron35Model, 'name': 'Nemotron 3.5 Super VL (free, OpenRouter — NVIDIA)'},
     // ── Pinnable but NOT in the auto chain as of 2026-09-07 ─────────────────
     // Labels say so out loud. An admin comparing this dropdown against the
     // "Model reliability" table needs to know why these show no recent attempts:
@@ -2443,11 +2467,9 @@ HOW TO USE IT:
     // scan. That is the worst combination in this list; the labels warn accordingly.
     {'id': _orGemma31bModel, 'name': 'Gemma 4 31B dense (free — not in auto; Google AI Studio, same quota as Gemini)'},
     {'id': _orGemmaModel,    'name': 'Gemma 4 26B-a4b MoE (free — not in auto; Google AI Studio, same quota as Gemini)'},
-    // Retired from the chain 2026-09-07: endpoint status -2 at ~85% uptime and
-    // reasoning ON by default. Kept pinnable because higher capacity is very
-    // occasionally worth the wait, but pinning it makes every scan wait on a
-    // reasoning model that measured a 45s timeout on 2026-08-17.
-    {'id': _orNemotronModel, 'name': 'Nemotron 30B Omni (free — not in auto; highest capacity, SLOW, ~85% uptime)'},
+    // Nemotron 30B Omni REMOVED 2026-12-22: its only endpoint reported status
+    // -5, 0% uptime over 30 min and 5.1% over the last day — a pin on it would
+    // fail nearly every scan with the fallback chain disabled.
   ];
 
   /// The image-analysis chain in the order it is actually attempted, for display.
@@ -2497,27 +2519,17 @@ HOW TO USE IT:
         // failing models. MiniMax M3 is absent for a different reason — it no
         // longer exists at all, and leaving it here would present a permanent 404
         // as a model with a bad week.
-        {
-          'model': _orDotsModel,
-          'provider': 'openrouter',
-          'tier': '2',
-          'note': 'The whole of Tier 2 (AtlasCloud — a different provider from '
-              'Tier 1\'s Google and from Tier 3\'s NaraRouter, which is the point '
-              'of it). ${kAttemptTimeout.inSeconds}s cap. First success 2026-09-08, '
-              'three hazards, leg bounded at 10-20s. It leads because it is the '
-              'only free vision endpoint left on OpenRouter that is neither hosted '
-              'on Google AI Studio nor reasoning-on-by-default. With no partner in '
-              'the tier, the ${_kOrHedgeAfter.inSeconds}s hedge has nothing to '
-              'start and this model is simply waited out.',
-        },
+        // Dots3-Note (AtlasCloud) left 2026-12-22: deleted from OpenRouter. Its
+        // health row, if any, is now correctly shown as no-longer-in-use.
         {
           'model': _orNemotron35Model,
           'provider': 'openrouter',
           'tier': '2',
-          'note': 'Tier 2 position 2 (NVIDIA), added 2026-10-16. Started '
-              'alongside Dots3 when Dots3 has not answered in '
-              '${_kOrHedgeAfter.inSeconds}s; ${kAttemptTimeout.inSeconds}s cap. '
-              'Unmeasured on this prompt when added — watch its row here.',
+          'note': 'The whole of Tier 2 since 2026-12-22 (NVIDIA — a different '
+              'provider from Tier 1\'s Google and Tier 3\'s NaraRouter). '
+              '${kAttemptTimeout.inSeconds}s cap. With no partner in the tier, '
+              'the ${_kOrHedgeAfter.inSeconds}s hedge has nothing to start and '
+              'this model is simply waited out.',
         },
         for (final m in NaraVision.availableModels)
           {
@@ -2550,6 +2562,14 @@ HOW TO USE IT:
     // the dropdown recommended it by name, so a pin on it is likelier than most —
     // and a pinned device would 404 every scan with no fallback at all.
     'minimax/minimax-m3:free': 'auto',
+    // ★ 2026-12-22. Dots3-Note was the Tier 2 LEAD and the dropdown recommended
+    // it, so pins on it are likely; `/endpoints` now 404s (record deleted).
+    _orDotsModel: 'auto',
+    // Endpoint down: status -5, 5% uptime over the last day.
+    _orNemotronModel: 'auto',
+    // Groq shut 3.6 down 2026-09-14 and names 3.8 the direct successor, so a pin
+    // follows it rather than clearing — same model family, same tier.
+    _groqQwen36Retired: _groqQwenVisionModel,
   };
 
   /// Admin-selected preferred vision model ('auto' = try the chain in order).

@@ -61,8 +61,21 @@ class GeminiDirectVision {
     'gemini-2.0-flash-lite': 'gemini-3.1-flash-lite',
     'gemini-2.0-flash-lite-001': 'gemini-3.1-flash-lite',
     'gemini-1.5-flash': 'gemini-3.6-flash',
-    'gemini-1.5-pro': 'gemini-2.5-pro',
+    // Was → 'gemini-2.5-pro', which is itself shut down (below): a redirect to
+    // a dead ID strands the device exactly as the original did.
+    'gemini-1.5-pro': 'gemini-3.8-flash',
     'gemini-2.5-flash-preview-09-25': 'gemini-3.6-flash',
+    // ★ 2026-12-22 — removed from the dropdown. Google's deprecations page
+    // (checked 2026-12-22): 2.5 Flash and 2.5 Pro shut down 2026-12-01 and are
+    // only silently re-routed (2.5 Flash → 3.5 Flash-Lite, 2.5 Pro → 3.8 Flash);
+    // 3.7 Flash and 3.5 Flash are no longer offered and route to 3.8 / 3.6.
+    // Each target below is the one Google names, so a saved pin lands on the
+    // model that was answering anyway — now under its real name and thinking
+    // setting.
+    'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+    'gemini-2.5-pro': 'gemini-3.8-flash',
+    'gemini-3.7-flash': 'gemini-3.8-flash',
+    'gemini-3.5-flash': 'gemini-3.6-flash',
   };
 
   static SharedPreferences? _prefs;
@@ -125,9 +138,8 @@ class GeminiDirectVision {
     {'id': 'gemini-3.5-flash-lite', 'name': 'Gemini 3.5 Flash-Lite (newer Lite, free tier)'},
     {'id': 'gemini-3.6-flash',      'name': 'Gemini 3.6 Flash (fast)'},
     {'id': 'gemini-3.8-flash',      'name': 'Gemini 3.8 Flash (newest Flash, free tier)'},
-    {'id': 'gemini-3.7-flash',      'name': 'Gemini 3.7 Flash'},
-    {'id': 'gemini-2.5-flash',      'name': 'Gemini 2.5 Flash (older — Google now limits 2.5 access)'},
-    {'id': 'gemini-2.5-pro',        'name': 'Gemini 2.5 Pro (Most accurate, low quota)'},
+    // 3.7 Flash, 2.5 Flash and 2.5 Pro REMOVED 2026-12-22 — shut down or
+    // re-routed by Google; see [_retiredModels], which migrates saved pins.
   ];
 
   /// Tried in order after the admin's selected model, so a per-model rate limit

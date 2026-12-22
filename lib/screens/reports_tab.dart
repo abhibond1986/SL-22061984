@@ -9,6 +9,7 @@ import 'analytics/incident_log_tab.dart';
 import 'analytics/data_analysis_tab.dart';
 import 'analytics/plant_wise_tab.dart';
 import 'analytics/mamr_stats_tab.dart';
+import '../services/mamr_service.dart';
 import '../widgets/safe_backdrop_filter.dart';
 
 class ReportsTab extends StatefulWidget {
@@ -36,13 +37,38 @@ class ReportsTab extends StatefulWidget {
 }
 
 class _ReportsTabState extends State<ReportsTab>
-    with SingleTickerProviderStateMixin {
+    // TickerProvider (not Single…): the controller is REPLACED when the MAMR
+    // tab appears or disappears, and a Single provider asserts on the second.
+    with TickerProviderStateMixin {
   late TabController _tabController;
+
+  /// ★ 2026-12-22: the MAMR statistics tab exists only once MAMR is visible
+  /// to this user (admin has uploaded their plant's list). The controller's
+  /// length has to match the tab count exactly, so it is rebuilt when the
+  /// flag flips while this screen is open.
+  bool _showMamr = MamrService.visibleForCurrentUser.value;
+  int get _tabCount => _showMamr ? 5 : 4;
+
+  void _onMamrVisibility() {
+    final v = MamrService.visibleForCurrentUser.value;
+    if (!mounted || v == _showMamr) return;
+    final keep = _tabController.index;
+    final old = _tabController;
+    setState(() {
+      _showMamr = v;
+      _tabController = TabController(
+          length: _tabCount,
+          vsync: this,
+          initialIndex: keep < _tabCount ? keep : 0);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: _tabCount, vsync: this);
+    MamrService.visibleForCurrentUser.addListener(_onMamrVisibility);
     // ★ v35: Auto-switch to Log tab if pending filters from Home
     if (ReportsTab.pendingGoToLog) {
       _tabController.index = 1;
@@ -56,6 +82,7 @@ class _ReportsTabState extends State<ReportsTab>
   @override
   void dispose() {
     I18n.instance.removeListener(_onLocale);
+    MamrService.visibleForCurrentUser.removeListener(_onMamrVisibility);
     _tabController.dispose();
     super.dispose();
   }
@@ -123,7 +150,7 @@ class _ReportsTabState extends State<ReportsTab>
                         Tab(height: 36, text: I18n.t('reports.tab.analysis')),
                         Tab(height: 36, text: I18n.t('reports.tab.plantWise')),
                         // MAMR statistics: recorded / complied / pending, From–To.
-                        const Tab(height: 36, text: 'MAMR'),
+                        if (_showMamr) const Tab(height: 36, text: 'MAMR'),
                       ],
                     ),
                   ),
@@ -134,12 +161,12 @@ class _ReportsTabState extends State<ReportsTab>
             Expanded(
               child: TabBarView(
                 controller: _tabController,
-                children: const [
-                  OverviewTab(),
-                  IncidentLogTab(),
-                  DataAnalysisTab(),
-                  PlantWiseTab(),
-                  MamrStatsTab(),
+                children: [
+                  const OverviewTab(),
+                  const IncidentLogTab(),
+                  const DataAnalysisTab(),
+                  const PlantWiseTab(),
+                  if (_showMamr) const MamrStatsTab(),
                 ],
               ),
             ),
