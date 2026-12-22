@@ -121,6 +121,7 @@ import 'knowledge_service.dart';
 // The citable regulation table is DATA, not prose baked into the prompt, so the
 // validator can check citations against exactly what the model was shown.
 import 'regulation_catalog.dart';
+import 'statutory_kb.dart';
 import 'hazard_validator.dart';
 import 'hazard_quality.dart';
 // For LocalDB.kbRevision — the KB context cache below is keyed to it so an
@@ -1152,6 +1153,11 @@ HOW TO USE IT:
         // disputed observation would still be counted three times.
         HazardQuality.apply(result);
         result = await HazardValidator.validate(result);
+        // ★ 2026-12-22: statutory knowledge base — legal basis per hazard,
+        // from the Safety Acts & rules pack on the device (offline-safe).
+        if (result != null) {
+          await StatutoryKb.attachLegalBasis(result, plant: plant);
+        }
       }
       final hazards = result?['hazards'];
       AiRunLog.record(

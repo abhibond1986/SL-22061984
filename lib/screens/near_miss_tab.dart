@@ -32,6 +32,7 @@ import '../services/pdf_export.dart';
 import '../services/sync_service.dart';
 import '../services/admin_master_data.dart';
 import '../services/geo_service.dart';
+import '../services/statutory_kb.dart';
 import '../services/knowledge_service.dart';
 import '../services/line_of_fire.dart';
 import '../widgets/analysis_progress.dart';
@@ -833,6 +834,14 @@ If the text is already fine, return it unchanged.''';
         kbContext = await KnowledgeService.getContextForPrompt(rawText,
                 maxKbDocs: 4, snippetChars: 600)
             .timeout(const Duration(seconds: 6), onTimeout: () => '');
+      } catch (_) {}
+      // ★ 2026-12-22: statutory knowledge base (Safety Acts & rules), on the
+      // device. Kept small — this goes to Groq's 8K tokens/minute free tier.
+      try {
+        final stat = await StatutoryKb.contextFor(rawText,
+                user: widget.user, limit: 3, maxChars: 380, withTopics: false)
+            .timeout(const Duration(seconds: 6), onTimeout: () => '');
+        if (stat.isNotEmpty) kbContext = '$stat\n$kbContext';
       } catch (_) {}
 
       if (!mounted) return;

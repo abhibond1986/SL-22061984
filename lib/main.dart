@@ -16,7 +16,8 @@ import 'services/ai_run_log.dart';
 import 'services/visitor_service.dart';
 import 'services/branding.dart';
 import 'widgets/brand_logo.dart';
-import 'services/i18n.dart';  // ← ADDED: fixes "I18n not defined" error
+import 'services/i18n.dart';
+import 'services/statutory_kb.dart';  // ← ADDED: fixes "I18n not defined" error
 import 'widgets/scan_status_overlay.dart';
 import 'widgets/copyright_footer.dart';
 import 'screens/splash_screen.dart';
@@ -48,6 +49,12 @@ void main() async {
   //   device shows the SAME data for a given user (desktop == mobile).
   //   Non-blocking: screens refresh when it completes / on pull-to-refresh.
   SyncService.fullSync().catchError((_) => <String, dynamic>{});
+  // ★ 2026-12-22: statutory knowledge pack (Safety Acts & rules, 50 docs).
+  // Loaded in the background so the first frame is not delayed; the AI
+  // features await it themselves. Then pick up any admin-published update.
+  StatutoryKb.ensureLoaded()
+      .then((_) => StatutoryKb.checkForUpdate())
+      .catchError((_) {});
   // ★ v24: master data (plants, depts, WSA).
   //
   // This block used to `await` syncFromBackend() with a 10s timeout BEFORE

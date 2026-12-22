@@ -32,3 +32,6 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+
+# Generated 13 MB knowledge pack (one JSON line) - no text diffs.
+assets/kb/*.json binary

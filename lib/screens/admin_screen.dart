@@ -75,6 +75,7 @@ import 'employee_profile_screen.dart';
 import '../services/branding.dart';
 import 'admin/branding_panel.dart';
 import 'admin/spi_panel.dart';
+import 'admin/statutory_kb_card.dart';
 import '../services/pdf_export_stub.dart'
     if (dart.library.html) '../services/pdf_export_web.dart' as html; // ignore: avoid_web_libraries_in_flutter
 
@@ -8460,6 +8461,8 @@ class _AdminScreenState extends State<AdminScreen>
 
   Widget _moduleKnowledgeBase(SL sl) {
     return ListView(padding: const EdgeInsets.all(16), children: [
+      // ★ 2026-12-22: the permanent statutory pack (Safety Acts & rules).
+      StatutoryKbCard(actor: _currentActor),
       // Stats card
       FutureBuilder<Map<String, dynamic>>(
         future: KnowledgeService.getKbStats(),

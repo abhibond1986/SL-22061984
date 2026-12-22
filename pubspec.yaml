@@ -88,6 +88,10 @@ flutter:
     # Noto Sans Devanagari (SIL OFL) for Hindi text in PDF reports - see
     # lib/services/pdf_text.dart.
     - assets/fonts/
+    # Statutory knowledge pack (Safety Acts & rules folder, 50 documents) used
+    # offline by Ask AI, the photo scan and Near Miss. Rebuild with
+    # tools/kb/build_statutory_kb.py - see lib/services/statutory_kb.dart.
+    - assets/kb/
 
 flutter_launcher_icons:
   # Source the HIGH-RES master, not the shipped asset. assets/images/app_icon.png

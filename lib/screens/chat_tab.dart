@@ -21,6 +21,7 @@ import '../widgets/content_width.dart';
 import '../services/local_ai.dart';
 import '../services/groq_service.dart';
 import '../services/local_db.dart';
+import '../services/statutory_kb.dart';
 import '../services/knowledge_service.dart';
 import '../services/sync_service.dart';
 import '../widgets/universal_app_bar.dart';
@@ -75,23 +76,30 @@ class _ChatTabState extends State<ChatTab> {
     'You answer questions from safety officers, AGMs, GMs, supervisors, and workers.\n\n'
 
     'YOUR KNOWLEDGE BASE:\n'
+    '• STATUTORY KNOWLEDGE BASE (Safety Acts & rules, 50 documents) — when '
+    'extracts from it are given with a question, cite them as [DOC-ID, clause, '
+    'PDF p.n]; they override anything below.\n'
+    '• OSH Code 2020 and OSHWC (Central) Rules 2026 — the CURRENT law (in force '
+    '21-11-2025). Cite these first.\n'
     '• Ministry of Steel Safety Guidelines SG/01–SG/25 (2019/2020)\n'
     '• Ministry of Steel Process-Based Safety Guidelines SG/26–SG/41 (2024)\n'
-    '• Factories Act 1948 — S7A general duties, S11–S17 health, S21–S41 '
-    'safety, S41B–S41H hazardous processes, S111 obligations of workers, '
-    'S111A rights of workers\n'
+    '• Factories Act 1948 — REPEALED 21-11-2025 by the OSH Code; cite only as a '
+    'cross-reference ("earlier FA 1948 s.x"): S7A general duties, S11–S17 health, '
+    'S21–S41 safety, S41B–S41H hazardous processes, S111/S111A workers\n'
     '• IS 14489:2018 — OHS Code for Steel Plants (Clauses 4–10)\n'
     '• SMPV Rules 2016 — Pressure Vessels & Gas Cylinders (Rules 10–22)\n'
-    '• CEA Regulations 2010 — Electrical Safety (Reg 36, 44, 45, 46, 47)\n'
-    '• Indian Electricity Rules 1956 — (Rule 29, 44, 50, 61, 64)\n'
+    '• CEA (Measures relating to Safety and Electric Supply) Regulations 2023 — '
+    'electrical safety (they supersede the CEA 2010 Regulations and the old '
+    'Indian Electricity Rules 1956; do not cite those as current)\n'
     '• BIS PPE Standards: IS 2925, IS 3521, IS 4912, IS 5852, IS 5983, IS 6994, IS 9167\n'
     '• Gas Cylinder Safety: IS 15222, IS 8198, cylinder colour codes\n'
     '• WSA 13 Cause Categories\n'
     '• ILO Code of Practice on Safety & Health in Steel Industry 2005\n\n'
 
     'KEY REGULATORY RULES — NEVER GET WRONG:\n'
-    '1. Working at height → ALWAYS FA 1948 S32 + IS 3521:1999. NEVER S36 for height.\n'
-    '2. S36 = confined space / dangerous fumes ONLY\n'
+    '1. Working at height → SG-02 + IS 3521:1999, with the current OSH Code '
+    'provision from the extracts (earlier FA 1948 S32). NEVER S36 for height.\n'
+    '2. FA 1948 S36 (legacy) = confined space / dangerous fumes ONLY\n'
     '3. O2 + flammable gas cylinders: minimum 6 metres separation (SMPV Rule 14 Table-3)\n'
     '4. Cylinder colour: Oxygen = Black body/White shoulder; Acetylene = Maroon; LPG = Silver\n'
     '5. LOTOTO = Lock Out, Tag Out, TRY OUT — each person their own lock\n'
@@ -311,6 +319,10 @@ class _ChatTabState extends State<ChatTab> {
     // KnowledgeService.getKbDocsContext — which wasted cycles on the same query)
     final kbResults =
         await LocalDB.searchKnowledge(question, limit: 5, snippetChars: 700);
+    // ★ 2026-12-22: the permanent statutory knowledge base (Safety Acts &
+    // rules folder), searched on the device — works with no network.
+    final (statBlock, statHits) =
+        await StatutoryKb.lookup(question, user: _user, limit: 5, maxChars: 600);
 
     String? answer;
     List<Map<String, dynamic>>? sources;
@@ -322,20 +334,22 @@ class _ChatTabState extends State<ChatTab> {
       final snippet = r['snippet']?.toString() ?? '';
       return _isReadableSnippet(snippet) && snippet.trim().length > 30;
     }).toList();
-    if (cleanResults.isNotEmpty) sources = cleanResults;
+    if (cleanResults.isNotEmpty || statHits.isNotEmpty) {
+      sources = [...StatutoryKb.asSources(statHits), ...cleanResults];
+    }
 
     // 1. ★ PRIMARY: Try Groq (fast, free, multi-turn)
-    final groqAnswer = await _askGroq(question, kbResults);
+    final groqAnswer = await _askGroq(question, kbResults, statBlock);
     if (groqAnswer != null && groqAnswer.isNotEmpty) {
       answer = groqAnswer;
     } else {
       // 2. ★ FALLBACK: Apps Script → Gemini
-      final geminiAnswer = await _askGemini(question, kbResults);
+      final geminiAnswer = await _askGemini(question, kbResults, statBlock);
       if (geminiAnswer != null && geminiAnswer.isNotEmpty) {
         answer = geminiAnswer;
       } else {
         // 3. ★ OFFLINE: LocalAI with KB
-        answer = _buildOfflineAnswer(question, kbResults);
+        answer = _buildOfflineAnswer(question, kbResults, statHits);
       }
     }
 
@@ -362,7 +376,8 @@ class _ChatTabState extends State<ChatTab> {
   }
 
   // ── GROQ MULTI-TURN CHAT (PRIMARY) ───────────────────────────────
-  Future<String?> _askGroq(String question, List kbResults) async {
+  Future<String?> _askGroq(
+      String question, List kbResults, String statBlock) async {
     try {
       // ★ Build KB context directly from search results (no double search)
       String kbBlock = '';
@@ -387,7 +402,7 @@ class _ChatTabState extends State<ChatTab> {
         {'role': 'user', 'content': _systemPrompt},
         {'role': 'assistant', 'content': 'Understood. I am Suraksha Saathi, ready to assist.'},
         ..._conversationHistory,
-        {'role': 'user', 'content': '$kbBlock\n\nQUESTION: $question\n\n'
+        {'role': 'user', 'content': '$statBlock\n$kbBlock\n\nQUESTION: $question\n\n'
             'Answer in MAX 6-8 lines using the structured format. '
             'Give ONLY the specific answer to THIS question.'},
       ];
@@ -408,7 +423,8 @@ class _ChatTabState extends State<ChatTab> {
   }
 
   // ── GEMINI FALLBACK (Apps Script → Gemini) ───────────────────────
-  Future<String?> _askGemini(String question, List kbResults) async {
+  Future<String?> _askGemini(
+      String question, List kbResults, String statBlock) async {
     try {
       // ★ Build KB context directly from search results
       String kbBlock = '';
@@ -430,6 +446,7 @@ class _ChatTabState extends State<ChatTab> {
       }
 
       final fullPrompt = '$_systemPrompt\n\n'
+          '$statBlock\n'
           '$kbBlock\n\n'
           'QUESTION: $question\n\n'
           'REMEMBER: Answer in MAX 6-8 lines using the structured format. '
@@ -453,8 +470,11 @@ class _ChatTabState extends State<ChatTab> {
   }
 
   // ── OFFLINE ANSWER BUILDER ───────────────────────────────────────
-  String _buildOfflineAnswer(String question, List kbResults) {
+  String _buildOfflineAnswer(
+      String question, List kbResults, List<SkbHit> statHits) {
     final builtIn = LocalAI.chat(question);
+    // ★ 2026-12-22: offline, the statutory pack answers first, with citations.
+    final statutory = StatutoryKb.offlineAnswer(question, statHits);
 
     if (kbResults.isNotEmpty) {
       final cleanResults = kbResults.where((r) {
@@ -474,10 +494,10 @@ class _ChatTabState extends State<ChatTab> {
         }
         buffer.writeln('\n💡 Standard guidance:');
         buffer.writeln(builtIn);
-        return buffer.toString();
+        return statutory.isEmpty ? buffer.toString() : '$statutory\n${buffer.toString()}';
       }
     }
-    return builtIn;
+    return statutory.isEmpty ? builtIn : '$statutory\n💡 Standard guidance:\n$builtIn';
   }
 
   /// Log chat API errors to admin panel for tracking

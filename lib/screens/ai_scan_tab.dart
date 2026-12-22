@@ -5045,6 +5045,22 @@ class _AIScanTabState extends State<AIScanTab> {
                                     fontWeight: FontWeight.w600))),
                           ]),
                       )),
+                  // ★ 2026-12-22: legal basis from the statutory knowledge base
+                  // (Safety Acts & rules folder) — current law first.
+                  if ((hm['legalBasis']?.toString() ?? '').trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1, right: 4),
+                          child: Icon(Icons.menu_book_outlined,
+                              size: 11, color: sl.accentText)),
+                        Expanded(child: Text(
+                          'Legal basis: ${hm['legalBasis']}',
+                          style: TextStyle(color: sl.text2,
+                              fontSize: SLText.minBadge, height: 1.3))),
+                      ])),
                   // Confidence for THIS hazard, plus the human-check flag.
                   if (scored && conf != null)
                     Padding(

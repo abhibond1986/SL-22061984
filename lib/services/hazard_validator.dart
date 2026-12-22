@@ -4,6 +4,7 @@ import 'admin_master_data.dart';
 import 'hazard_confidence.dart';
 import 'local_db.dart';
 import 'regulation_catalog.dart';
+import 'statutory_kb.dart';
 
 /// Post-hoc validation of AI hazard findings against everything the app already
 /// knows.
@@ -215,6 +216,17 @@ class HazardValidator {
               kbSource = _str(hit['title']);
               break;
             }
+          }
+        }
+
+        // ★ 2026-12-22: …and against the statutory knowledge base (the 50
+        // documents of the Safety Acts & rules folder). Only a citation whose
+        // document AND clause exist in the pack counts — an id alone does not.
+        if (!inKb && entry == null && banned == null && citation.isNotEmpty) {
+          final pack = StatutoryKb.loaded;
+          if (pack != null && pack.containsCitation(citation)) {
+            inKb = true;
+            kbSource = 'Statutory knowledge base';
           }
         }
 

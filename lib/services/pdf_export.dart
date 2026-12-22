@@ -2339,7 +2339,13 @@ class PdfExport {
                   lineSpacing: 1.4))),
             pw.Container(
               padding: const pw.EdgeInsets.fromLTRB(6, 4, 6, 4),
-              child: pw.Text(_safe(h['regulation']?.toString() ?? ''),
+              // ★ 2026-12-22: legal basis from the statutory knowledge base
+              // appended under the model's citation, current law first.
+              child: pw.Text(_safe([
+                    h['regulation']?.toString() ?? '',
+                    if ((h['legalBasis']?.toString() ?? '').trim().isNotEmpty)
+                      'Legal basis: ${h['legalBasis']}',
+                  ].where((s) => s.trim().isNotEmpty).join('\n')),
                 style: pw.TextStyle(fontSize: 7, color: _textMed,
                   lineSpacing: 1.3))),
             pw.Container(

@@ -1482,6 +1482,17 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                                 fontStyle: FontStyle.italic))),
                         ]),
                       ],
+                      // ★ 2026-12-22: statutory knowledge base.
+                      if ((h['legalBasis']?.toString() ?? '').isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Icon(Icons.menu_book_outlined, size: 11, color: sl.accentText),
+                          const SizedBox(width: 4),
+                          Expanded(child: Text(
+                            'Legal basis: ${h['legalBasis']}',
+                            style: TextStyle(color: sl.text3, fontSize: 11, height: 1.3))),
+                        ]),
+                      ],
                       if ((h['correctiveAction']?.toString() ?? '').isNotEmpty) ...[
                         const SizedBox(height: 5),
                         Container(
