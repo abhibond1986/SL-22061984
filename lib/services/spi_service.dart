@@ -122,6 +122,74 @@ class SpiService {
   static Future<bool> saveEntries(List<SpiInput> entries) =>
       _save(kEntriesKey, entries.map((e) => e.toJson()).toList());
 
+  // ═══════════════════════════════════════════════════════════════════════
+  //  TESTING ACCESS (2026-12-22) — the admin gives SPI v5 to specific users
+  // ═══════════════════════════════════════════════════════════════════════
+  // master_data `spi_access` = ["username", …]. Admins always have it (they
+  // reach SPI from the Admin console). A granted user gets an "SPI v5
+  // (Testing)" card on Home. Read straight from the server (one row) and
+  // cached, because this key is deliberately not in the normal pull.
+
+  static const String kAccessKey = 'spi_access';
+  static const String _kPrefsAccess = 'spi_access_cache';
+
+  static Set<String> _decodeAccess(dynamic raw) {
+    try {
+      final v = raw is String ? jsonDecode(raw) : raw;
+      if (v is! List) return <String>{};
+      return v.map((e) => '$e'.trim().toLowerCase()).where((e) => e.isNotEmpty).toSet();
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  static Future<Set<String>> getAccess({bool fromServer = true}) async {
+    final prefs = await SharedPreferences.getInstance();
+    var set = _decodeAccess(prefs.getString(_kPrefsAccess));
+    if (fromServer && SupabaseService.isReady) {
+      try {
+        final row = await Supabase.instance.client
+            .from('master_data')
+            .select('value')
+            .eq('key', kAccessKey)
+            .maybeSingle();
+        if (row != null) {
+          set = _decodeAccess(row['value']);
+          await prefs.setString(_kPrefsAccess, jsonEncode(set.toList()..sort()));
+        }
+      } catch (_) {}
+    }
+    return set;
+  }
+
+  static Future<bool> setAccess(String username, bool on) async {
+    final set = await getAccess();
+    final u = username.trim().toLowerCase();
+    if (u.isEmpty) return false;
+    on ? set.add(u) : set.remove(u);
+    final list = set.toList()..sort();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kPrefsAccess, jsonEncode(list));
+    if (!SupabaseService.isReady) return false;
+    try {
+      return await SupabaseService.setMasterData(kAccessKey, list);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Whether [user] may open SPI v5 outside the Admin console.
+  static Future<bool> isGranted(Map<String, dynamic>? user) async {
+    if (user == null) return false;
+    final ids = {
+      for (final k in const ['username', 'pno'])
+        '${user[k] ?? ''}'.trim().toLowerCase(),
+    }..remove('');
+    if (ids.isEmpty) return false;
+    final access = await getAccess();
+    return ids.any(access.contains);
+  }
+
   /// Upload one document's bytes. Returns the stored record, or one with an
   /// empty url when the cloud is unavailable (kept on this device only, so
   /// the admin still sees what they added and can re-upload later).

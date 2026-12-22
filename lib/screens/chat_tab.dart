@@ -188,19 +188,17 @@ class _ChatTabState extends State<ChatTab> {
     '★★★ ABSOLUTE RULE: MAX 6-8 LINES TOTAL. Count your lines before responding. ★★★\n'
     '★★★ Give ONLY the specific answer to what was asked. Do NOT dump all related knowledge. ★★★\n\n'
 
-    'FORMAT (use this EXACT structure):\n\n'
-
-    '【TOPIC】 (2-3 words max)\n\n'
-
-    '📋 Regulation: FA 1948 S__ / IS ____ / SG/__\n'
-    '(single most relevant reference — NOT a list of everything you know)\n\n'
-
-    '⚡ Answer:\n'
-    '• Direct answer to the question (1 line)\n'
-    '• Key number/fact if applicable (1 line)\n'
-    '• One additional critical point (1 line)\n\n'
-
-    '✅ Action: One specific corrective step\n\n'
+    // ★ 2026-12-22 (owner: "stick to the query and its reply only"): the old
+    // fixed template (【TOPIC】 / 📋 Regulation / ⚡ Answer / ✅ Action) was
+    // forced onto every reply, including one-word questions, and read as
+    // clutter. Plain answer now; a reference only when the question is about
+    // a rule or requirement.
+    'FORMAT:\n'
+    '• Reply with the answer itself, in plain sentences or at most 4 short bullets.\n'
+    '• No headings, no topic tags, no emoji labels, no "Action:" line unless the user asked what to do.\n'
+    '• Add ONE short reference in brackets at the end only when the question is about a rule, '
+    'limit or requirement, e.g. [OSH-2020 s.22] or [SG-03 cl.3.2].\n'
+    '• Never list the knowledge-base extracts, sources or citation rules you were given.\n\n'
 
     'HARD CONSTRAINTS:\n'
     '• MAXIMUM 6-8 lines. If you write more, you have FAILED.\n'
@@ -341,12 +339,12 @@ class _ChatTabState extends State<ChatTab> {
     // 1. ★ PRIMARY: Try Groq (fast, free, multi-turn)
     final groqAnswer = await _askGroq(question, kbResults, statBlock);
     if (groqAnswer != null && groqAnswer.isNotEmpty) {
-      answer = groqAnswer;
+      answer = _cleanAnswer(groqAnswer);
     } else {
       // 2. ★ FALLBACK: Apps Script → Gemini
       final geminiAnswer = await _askGemini(question, kbResults, statBlock);
       if (geminiAnswer != null && geminiAnswer.isNotEmpty) {
-        answer = geminiAnswer;
+        answer = _cleanAnswer(geminiAnswer);
       } else {
         // 3. ★ OFFLINE: LocalAI with KB
         answer = _buildOfflineAnswer(question, kbResults, statHits);
@@ -403,8 +401,8 @@ class _ChatTabState extends State<ChatTab> {
         {'role': 'assistant', 'content': 'Understood. I am Suraksha Saathi, ready to assist.'},
         ..._conversationHistory,
         {'role': 'user', 'content': '$statBlock\n$kbBlock\n\nQUESTION: $question\n\n'
-            'Answer in MAX 6-8 lines using the structured format. '
-            'Give ONLY the specific answer to THIS question.'},
+            'Answer ONLY this question, in at most 6 lines of plain text. '
+            'Do not repeat or list the extracts above.'},
       ];
 
       final result = await GroqService.chat(
@@ -449,7 +447,8 @@ class _ChatTabState extends State<ChatTab> {
           '$statBlock\n'
           '$kbBlock\n\n'
           'QUESTION: $question\n\n'
-          'REMEMBER: Answer in MAX 6-8 lines using the structured format. '
+          'REMEMBER: Answer ONLY this question in at most 6 lines of plain text; '
+          'do not repeat or list the extracts above. '
           'Give ONLY the specific answer to THIS question. '
           'Do NOT dump all related knowledge. Be like a senior colleague giving a quick answer at site.';
 
@@ -470,34 +469,46 @@ class _ChatTabState extends State<ChatTab> {
   }
 
   // ── OFFLINE ANSWER BUILDER ───────────────────────────────────────
+  /// ★ 2026-12-22: offline reply = the answer only. Previously this stacked
+  /// the statutory extracts, every uploaded-document snippet AND the generic
+  /// "Standard guidance" text, so one question produced a screen of material.
   String _buildOfflineAnswer(
       String question, List kbResults, List<SkbHit> statHits) {
-    final builtIn = LocalAI.chat(question);
-    // ★ 2026-12-22: offline, the statutory pack answers first, with citations.
-    final statutory = StatutoryKb.offlineAnswer(question, statHits);
-
-    if (kbResults.isNotEmpty) {
-      final cleanResults = kbResults.where((r) {
-        final snippet = r['snippet']?.toString() ?? '';
-        return _isReadableSnippet(snippet) && snippet.trim().length > 30;
-      }).toList();
-
-      if (cleanResults.isNotEmpty) {
-        final buffer = StringBuffer();
-        buffer.writeln('📚 From your uploaded knowledge base:\n');
-        for (var i = 0; i < cleanResults.length; i++) {
-          final r = cleanResults[i];
-          final snippet = _sanitizeSnippet(r['snippet']?.toString() ?? '');
-          if (snippet.isEmpty) continue;
-          buffer.writeln('${i + 1}. From "${r['title']}":');
-          buffer.writeln('   $snippet\n');
-        }
-        buffer.writeln('\n💡 Standard guidance:');
-        buffer.writeln(builtIn);
-        return statutory.isEmpty ? buffer.toString() : '$statutory\n${buffer.toString()}';
-      }
+    if (statHits.isNotEmpty) {
+      return StatutoryKb.offlineAnswer(question, statHits, maxItems: 2);
     }
-    return statutory.isEmpty ? builtIn : '$statutory\n💡 Standard guidance:\n$builtIn';
+    final clean = kbResults.where((r) {
+      final snippet = r['snippet']?.toString() ?? '';
+      return _isReadableSnippet(snippet) && snippet.trim().length > 30;
+    }).toList();
+    if (clean.isNotEmpty) {
+      final r = clean.first;
+      final snippet = _sanitizeSnippet(r['snippet']?.toString() ?? '', maxChars: 400);
+      if (snippet.isNotEmpty) return '$snippet\n[${r['title']}]';
+    }
+    return LocalAI.chat(question);
+  }
+
+  /// Removes what is not the answer: template labels, and any part of the
+  /// knowledge-base block the model echoed back.
+  static String _cleanAnswer(String raw) {
+    final junk = RegExp(
+        r'(═══|STATUTORY KNOWLEDGE BASE|CITATION RULES|EXTRACTS:|TOPIC GUIDE|'
+        r'RELEVANT KNOWLEDGE BASE|ADDITIONAL KB MATCHES|END STATUTORY|^\s*\[\d+\]\s*\[)',
+        caseSensitive: false);
+    final lines = <String>[];
+    for (var l in raw.split('\n')) {
+      if (junk.hasMatch(l)) continue;
+      l = l
+          .replaceAll(RegExp(r'【[^】]*】'), '')
+          .replaceFirst(RegExp(r'^\s*(📋|⚡|✅|💡|📚|📘)\s*(Regulation|Answer|Action|Reference)?\s*:?\s*'), '')
+          .replaceAll('**', '');
+      lines.add(l.trimRight());
+    }
+    return lines
+        .join('\n')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+        .trim();
   }
 
   /// Log chat API errors to admin panel for tracking
@@ -1050,9 +1061,24 @@ class _ChatTabState extends State<ChatTab> {
                 else
                   Text(text, style: const TextStyle(
                       color: Colors.white, fontSize: 12.5, height: 1.55)),
+                // Sources folded away: tap "Sources (n)" to see them.
                 if (sources != null && sources.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  _sourcesChip(sources, sl),
+                  const SizedBox(height: 6),
+                  Theme(
+                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      dense: true,
+                      tilePadding: EdgeInsets.zero,
+                      childrenPadding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
+                      iconColor: sl.text3,
+                      collapsedIconColor: sl.text4,
+                      title: Text('Sources (${sources.length})',
+                          style: TextStyle(color: sl.text3, fontSize: 11,
+                              fontWeight: FontWeight.w600)),
+                      children: [_sourcesChip(sources, sl)],
+                    ),
+                  ),
                 ],
                 // ★ Timestamp
                 if (timeStr.isNotEmpty) ...[

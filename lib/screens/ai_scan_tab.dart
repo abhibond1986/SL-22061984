@@ -5042,68 +5042,20 @@ class _AIScanTabState extends State<AIScanTab> {
                   // the citation check attached to it rather than shown
                   // elsewhere: an unverified section number is only meaningful
                   // next to the number itself.
-                  if (regText.isNotEmpty)
+                  // ★ 2026-12-22 (owner): regulations folded behind ONE
+                  // button — the cited regulation, its verification and the
+                  // statutory legal basis open on click instead of filling
+                  // every hazard row.
+                  if (regText.isNotEmpty || hm['legalRefs'] is List ||
+                      (hm['legalBasis']?.toString() ?? '').isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 5),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: sl.isDark
-                            ? Colors.white.withOpacity(0.05)
-                            : const Color(0xFFF0F4FF),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(color: scored && !regVerified
-                            ? AppColors.amber.withOpacity(0.55)
-                            : sl.border.withOpacity(0.3))),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                              if (scored) ...[
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 1, right: 4),
-                                  child: Icon(
-                                    regVerified
-                                      ? Icons.verified_outlined
-                                      : Icons.help_outline,
-                                    size: 11,
-                                    color: regVerified
-                                      ? sl.greenText : sl.amberText)),
-                              ],
-                              Expanded(child: Text(regText,
-                                style: TextStyle(color: sl.text1, fontSize: SLText.minBadge,
-                                  fontWeight: FontWeight.w700, height: 1.3))),
-                              // ★ 2026-12-22: the cited clause's text, from the
-                              // statutory knowledge base.
-                              if (hm['regulationRef'] is Map)
-                                StatutoryInfoButton(
-                                  refs: StatutoryInfoButton.refsOf(hm['regulationRef']),
-                                  heading: 'Cited regulation',
-                                  subject: hm['name']?.toString() ?? '',
-                                  size: 14),
-                            ]),
-                            if (scored)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Text(
-                                  regVerified
-                                    ? 'Verified against ${regBy.isEmpty ? "reference" : regBy}'
-                                    : (regIssue.isNotEmpty
-                                        ? regIssue
-                                        : 'Could not be verified — check before issuing'),
-                                  style: TextStyle(
-                                    color: regVerified ? sl.greenText : sl.amberText,
-                                    fontSize: SLText.minBadge, height: 1.3,
-                                    fontWeight: FontWeight.w600))),
-                          ]),
-                      )),
-                  // ★ 2026-12-22: legal basis from the statutory knowledge base
-                  // (Safety Acts & rules folder) — current law first.
-                  // Compact line + "i" (hover / tap) with the full requirement.
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: LegalBasisLine(hazard: hm, fontSize: SLText.minBadge)),
+                      child: RegulationsButton(
+                        hazard: hm,
+                        verified: scored ? regVerified : null,
+                        verifiedBy: regBy,
+                        issue: regIssue,
+                        fontSize: SLText.minBadge)),
                   // Confidence for THIS hazard, plus the human-check flag.
                   if (scored && conf != null)
                     Padding(

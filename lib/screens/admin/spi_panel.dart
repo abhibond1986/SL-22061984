@@ -26,13 +26,21 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../main.dart';
+import '../../services/admin_master_data.dart';
 import '../../services/spi_service.dart';
+import '../../widgets/user_picker.dart';
 
 class SpiPanel extends StatefulWidget {
-  const SpiPanel({super.key, required this.actor});
+  const SpiPanel({super.key, required this.actor, this.adminMode = true});
 
   /// Admin username, recorded on uploaded documents.
   final String actor;
+
+  /// ★ 2026-12-22: true inside the Admin console. A user the admin has given
+  /// testing access opens the same page from Home with adminMode false: they
+  /// can use the calculator, save entries and read the documents, but cannot
+  /// upload/remove documents or change who has access.
+  final bool adminMode;
 
   @override
   State<SpiPanel> createState() => _SpiPanelState();
@@ -55,7 +63,52 @@ class _Group {
   const _Group(this.title, this.hint, this.fields, [this.toggles = const []]);
 }
 
+/// Full-screen SPI v5 page for a user with testing access (from Home).
+class SpiScreen extends StatelessWidget {
+  const SpiScreen({super.key, required this.actor});
+  final String actor;
+
+  @override
+  Widget build(BuildContext context) {
+    final sl = SL.of(context);
+    return Scaffold(
+      backgroundColor: sl.bg,
+      appBar: AppBar(
+        backgroundColor: sl.card,
+        foregroundColor: sl.text1,
+        elevation: 0,
+        title: const Text('SPI v5 (Testing)'),
+      ),
+      body: SpiPanel(actor: actor, adminMode: false),
+    );
+  }
+}
+
 class _SpiPanelState extends State<SpiPanel> {
+  // ★ 2026-12-22 (owner: "make different sections in different style"):
+  // one colour and icon per input group, and per card below.
+  static const List<(Color, IconData)> _groupStyle = [
+    (Color(0xFF4F46E5), Icons.groups_2_outlined),          // Exposure
+    (Color(0xFFDC2626), Icons.personal_injury_outlined),   // G1 injuries
+    (Color(0xFFEA580C), Icons.report_gmailerrorred_outlined), // G2 events
+    (Color(0xFF0D9488), Icons.campaign_outlined),          // L1 · L2
+    (Color(0xFF059669), Icons.place_outlined),             // L3 MAMR
+    (Color(0xFFD97706), Icons.do_not_step_outlined),       // L4 Line of Fire
+    (Color(0xFF7C3AED), Icons.assignment_turned_in_outlined), // L5 · L6
+    (Color(0xFF2563EB), Icons.military_tech_outlined),     // L7 · L8
+    (Color(0xFF0891B2), Icons.school_outlined),            // L9 · L10
+    (Color(0xFFB45309), Icons.remove_circle_outline),      // Deductions
+  ];
+  static const _cInputs = Color(0xFF4F46E5);
+  static const _cScore = Color(0xFF1D4ED8);
+  static const _cEntries = Color(0xFF059669);
+  static const _cDocs = Color(0xFF7C3AED);
+  static const _cAccess = Color(0xFF0F766E);
+
+  List<String> _plantOptions = const [];
+  List<String> _deptOptions = const [];
+  Set<String> _access = const {};
+
   static const _accent = Color(0xFF1D4ED8); // blue-700 — module colour
   static const _maxUploadBytes = 20 * 1024 * 1024;
 
@@ -171,10 +224,25 @@ class _SpiPanelState extends State<SpiPanel> {
 
   Future<void> _load() async {
     final (docs, entries) = await SpiService.load();
+    // Every plant and unit from the plant master, and the department list,
+    // for the two dropdowns.
+    var plants = <String>[];
+    var depts = <String>[];
+    try {
+      plants = [
+        for (final p in await AdminMasterData.getPlants())
+          if ((p['code'] ?? '').toUpperCase() != 'OTHER') AdminMasterData.plantLabel(p),
+      ];
+      depts = [...await AdminMasterData.getDepartments()]..sort();
+    } catch (_) {}
+    final access = widget.adminMode ? await SpiService.getAccess() : <String>{};
     if (!mounted) return;
     setState(() {
       _docs = docs;
       _entries = entries;
+      _plantOptions = plants;
+      _deptOptions = depts;
+      _access = access;
       _loading = false;
     });
   }
@@ -323,11 +391,19 @@ class _SpiPanelState extends State<SpiPanel> {
   /// Module blue as TEXT: blue-700 is too dark on the dark card.
   Color _accentText(SL sl) => sl.isDark ? const Color(0xFF93C5FD) : _accent;
 
-  BoxDecoration _card(SL sl) => BoxDecoration(
-        color: sl.isDark ? const Color(0xFF252840) : Colors.white,
+  BoxDecoration _card(SL sl, [Color? tint]) => BoxDecoration(
+        color: tint == null
+            ? (sl.isDark ? const Color(0xFF252840) : Colors.white)
+            : Color.alphaBlend(tint.withOpacity(sl.isDark ? 0.10 : 0.04),
+                sl.isDark ? const Color(0xFF252840) : Colors.white),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: sl.border.withOpacity(0.6)),
+        border: Border.all(
+            color: tint == null ? sl.border.withOpacity(0.6) : tint.withOpacity(0.45)),
       );
+
+  /// Colour as TEXT, lifted on dark cards.
+  Color _ink(SL sl, Color c) =>
+      sl.isDark ? Color.lerp(c, Colors.white, 0.45)! : c;
 
   // ── build ─────────────────────────────────────────────────────────────
   @override
@@ -365,6 +441,10 @@ class _SpiPanelState extends State<SpiPanel> {
             _entriesCard(sl),
             const SizedBox(height: 14),
             _docsCard(sl),
+            if (widget.adminMode) ...[
+              const SizedBox(height: 14),
+              _accessCard(sl),
+            ],
             const SizedBox(height: 10),
             Text(
               'Method: SAIL SPI Methodology v5 (SSO, December 2026). Weights, '
@@ -402,7 +482,7 @@ class _SpiPanelState extends State<SpiPanel> {
               // squeezed the title to one word per line.
               Wrap(spacing: 6, runSpacing: 6, children: [
                 _chip('TESTING', sl.amberText),
-                _chip('Admins only', sl.text3),
+                _chip('Restricted', sl.text3),
               ]),
             ]),
           ),
@@ -421,9 +501,9 @@ class _SpiPanelState extends State<SpiPanel> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-                'Testing phase. This module is visible only in the Admin console — '
-                'no user screen, report or PDF shows SPI v5 scores, and its data '
-                'is not sent to user devices.',
+                'Testing phase. Visible only to admins and to the users given '
+                'testing access below — no other screen, report or PDF shows '
+                'SPI v5 scores.',
                 style: TextStyle(color: sl.text2, fontSize: 12, height: 1.4)),
           ),
         ]),
@@ -459,14 +539,17 @@ class _SpiPanelState extends State<SpiPanel> {
             border: Border.all(color: c.withOpacity(0.35))),
         child: Text(t, style: TextStyle(color: c, fontSize: 10.5, fontWeight: FontWeight.w700)));
 
-  Widget _sectionTitle(IconData icon, String t, {Widget? trailing}) => Padding(
+  Widget _sectionTitle(IconData icon, String t, {Widget? trailing, Color? color}) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Row(children: [
-          Icon(icon, size: 16, color: _accentText(SL.of(context))),
+          Icon(icon, size: 16,
+              color: color == null ? _accentText(SL.of(context)) : _ink(SL.of(context), color)),
           const SizedBox(width: 8),
           Expanded(
             child: Text(t.toUpperCase(),
-                style: TextStyle(color: _accentText(SL.of(context)), fontSize: 11.5,
+                style: TextStyle(
+                    color: color == null ? _accentText(SL.of(context)) : _ink(SL.of(context), color),
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w800, letterSpacing: 0.6)),
           ),
           if (trailing != null) trailing,
@@ -489,14 +572,14 @@ class _SpiPanelState extends State<SpiPanel> {
   // ── calculator form ───────────────────────────────────────────────────
   Widget _calculator(SL sl) => Container(
         padding: const EdgeInsets.all(16),
-        decoration: _card(sl),
+        decoration: _card(sl, _cInputs),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          _sectionTitle(Icons.calculate_outlined, 'Department scorecard — inputs'),
+          _sectionTitle(Icons.calculate_outlined, 'Department scorecard — inputs',
+              color: _cInputs),
           Wrap(spacing: 10, runSpacing: 10, children: [
-            SizedBox(width: 170, child: TextField(controller: _plant,
-                style: TextStyle(color: sl.text1, fontSize: 13), decoration: _dec(sl, 'Plant'))),
-            SizedBox(width: 210, child: TextField(controller: _dept,
-                style: TextStyle(color: sl.text1, fontSize: 13), decoration: _dec(sl, 'Department'))),
+            // ★ 2026-12-22: every plant / unit from the plant master.
+            SizedBox(width: 250, child: _pick(sl, 'Plant / unit', _plant, _plantOptions)),
+            SizedBox(width: 230, child: _pick(sl, 'Department', _dept, _deptOptions)),
             SizedBox(width: 120, child: TextField(controller: _month,
                 style: TextStyle(color: sl.text1, fontSize: 13), decoration: _dec(sl, 'Month (yyyy-MM)'))),
             SizedBox(
@@ -540,16 +623,58 @@ class _SpiPanelState extends State<SpiPanel> {
         ]),
       );
 
-  Widget _groupTile(SL sl, _Group g, bool open) => Theme(
+  /// Dropdown over [options] writing into [ctrl]. A value not in the list
+  /// (the worked example's "Plant A", an older saved entry) is kept as an
+  /// extra item, so loading an entry never throws.
+  Widget _pick(SL sl, String label, TextEditingController ctrl, List<String> options) {
+    final cur = ctrl.text.trim();
+    final items = [
+      if (cur.isNotEmpty && !options.contains(cur)) cur,
+      ...options,
+    ];
+    return DropdownButtonFormField<String>(
+      value: cur.isEmpty ? null : cur,
+      isExpanded: true,
+      decoration: _dec(sl, label),
+      dropdownColor: sl.card,
+      menuMaxHeight: 420,
+      hint: Text('Select', style: TextStyle(color: sl.text4, fontSize: 13)),
+      style: TextStyle(color: sl.text1, fontSize: 13),
+      items: [
+        for (final o in items)
+          DropdownMenuItem(value: o, child: Text(o, overflow: TextOverflow.ellipsis)),
+      ],
+      onChanged: (v) => setState(() => ctrl.text = v ?? ''),
+    );
+  }
+
+  Widget _groupTile(SL sl, _Group g, bool open) {
+    final i = _groups.indexOf(g);
+    final (color, icon) = _groupStyle[i % _groupStyle.length];
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: color.withOpacity(sl.isDark ? 0.10 : 0.05),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withOpacity(0.35)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
           initiallyExpanded: open,
           tilePadding: EdgeInsets.zero,
           childrenPadding: const EdgeInsets.only(bottom: 10),
-          iconColor: sl.text3,
-          collapsedIconColor: sl.text3,
+          iconColor: _ink(sl, color),
+          collapsedIconColor: _ink(sl, color),
+          leading: Container(
+            width: 30, height: 30,
+            decoration: BoxDecoration(
+                color: color.withOpacity(0.16), borderRadius: BorderRadius.circular(8)),
+            child: Icon(icon, size: 17, color: _ink(sl, color)),
+          ),
           title: Text(g.title,
-              style: TextStyle(color: sl.text1, fontSize: 13.5, fontWeight: FontWeight.w700)),
+              style: TextStyle(color: _ink(sl, color), fontSize: 13.5, fontWeight: FontWeight.w800)),
           subtitle: Text(g.hint, style: TextStyle(color: sl.text4, fontSize: 11.5)),
           expandedCrossAxisAlignment: CrossAxisAlignment.start,
           expandedAlignment: Alignment.topLeft,
@@ -578,13 +703,15 @@ class _SpiPanelState extends State<SpiPanel> {
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 value: _t[t.$1] ?? false,
-                activeColor: _accent,
+                activeColor: color,
                 title: Text(t.$2, style: TextStyle(color: sl.text1, fontSize: 12.5)),
                 onChanged: (v) => setState(() => _t[t.$1] = v),
               ),
           ],
         ),
-      );
+      ),
+    );
+  }
 
   // ── result ────────────────────────────────────────────────────────────
   Widget _resultCard(SL sl, SpiResult r) {
@@ -592,9 +719,9 @@ class _SpiPanelState extends State<SpiPanel> {
     String f1(double v) => v.toStringAsFixed(1);
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: _card(sl),
+      decoration: _card(sl, _cScore),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _sectionTitle(Icons.insights_rounded, 'Scorecard'),
+        _sectionTitle(Icons.insights_rounded, 'Scorecard', color: _cScore),
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(f1(r.spi),
               style: TextStyle(color: _bandText(sl, band), fontSize: 44,
@@ -757,9 +884,10 @@ class _SpiPanelState extends State<SpiPanel> {
 
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: _card(sl),
+      decoration: _card(sl, _cEntries),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _sectionTitle(Icons.leaderboard_outlined, 'Saved entries and plant SPI'),
+        _sectionTitle(Icons.leaderboard_outlined, 'Saved entries and plant SPI',
+            color: _cEntries),
         if (_loading)
           Text('Loading…', style: TextStyle(color: sl.text3, fontSize: 12))
         else if (_entries.isEmpty)
@@ -820,15 +948,77 @@ class _SpiPanelState extends State<SpiPanel> {
     );
   }
 
+  // ── testing access ────────────────────────────────────────────────────
+  /// ★ 2026-12-22: the admin gives SPI v5 (Testing) to specific users. They
+  /// see an "SPI v5 (Testing)" card on Home that opens this page.
+  Widget _accessCard(SL sl) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: _card(sl, _cAccess),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _sectionTitle(
+            Icons.key_rounded,
+            'Testing access',
+            color: _cAccess,
+            trailing: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                  backgroundColor: _cAccess, foregroundColor: Colors.white),
+              onPressed: _addAccess,
+              icon: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+              label: const Text('Give access'),
+            ),
+          ),
+          Text('Admins always have SPI v5. Users added here get an "SPI v5 (Testing)" '
+              'card on their Home screen: they can use the calculator, save entries '
+              'and read the documents, but cannot upload or remove documents.',
+              style: TextStyle(color: sl.text3, fontSize: 12, height: 1.4)),
+          const SizedBox(height: 10),
+          if (_access.isEmpty)
+            Text('No users have testing access yet.',
+                style: TextStyle(color: sl.text3, fontSize: 12.5))
+          else
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final u in _access.toList()..sort())
+                InputChip(
+                  label: Text(u, style: TextStyle(color: sl.text1, fontSize: 12)),
+                  avatar: Icon(Icons.person_outline, size: 16, color: _ink(sl, _cAccess)),
+                  backgroundColor: _cAccess.withOpacity(0.10),
+                  side: BorderSide(color: _cAccess.withOpacity(0.4)),
+                  onDeleted: () => _setAccess(u, false),
+                  deleteButtonTooltipMessage: 'Remove access',
+                ),
+            ]),
+        ]),
+      );
+
+  Future<void> _addAccess() async {
+    final pick = await showUserPicker(context,
+        title: 'Give SPI v5 testing access to', allowClear: false);
+    final u = pick?.username ?? '';
+    if (u.isEmpty) return;
+    await _setAccess(u, true);
+  }
+
+  Future<void> _setAccess(String username, bool on) async {
+    final ok = await SpiService.setAccess(username, on);
+    final a = await SpiService.getAccess(fromServer: false);
+    if (!mounted) return;
+    setState(() => _access = a);
+    _say(ok
+        ? (on ? 'Testing access given to $username.' : 'Access removed for $username.')
+        : 'Saved on this device only — the server could not be updated.',
+        error: !ok);
+  }
+
   // ── documents ─────────────────────────────────────────────────────────
   Widget _docsCard(SL sl) => Container(
         padding: const EdgeInsets.all(16),
-        decoration: _card(sl),
+        decoration: _card(sl, _cDocs),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _sectionTitle(
             Icons.folder_open_outlined,
             'SPI documents',
-            trailing: FilledButton.icon(
+            color: _cDocs,
+            trailing: !widget.adminMode ? null : FilledButton.icon(
               style: FilledButton.styleFrom(
                   backgroundColor: _accent, foregroundColor: Colors.white),
               onPressed: _uploading ? null : _upload,
@@ -903,7 +1093,7 @@ class _SpiPanelState extends State<SpiPanel> {
         IconButton(
           tooltip: 'Remove from list',
           icon: Icon(Icons.delete_outline, size: 18, color: sl.text3),
-          onPressed: () => _removeDoc(d),
+          onPressed: widget.adminMode ? () => _removeDoc(d) : null,
         ),
       ]),
     );

@@ -254,3 +254,127 @@ class LegalBasisLine extends StatelessWidget {
     ]);
   }
 }
+
+/// ★ 2026-12-22 (owner: "wrap it up so users see the regulations after
+/// clicking"): ONE compact button per hazard — "Regulations (n)" with a
+/// verified / to-check dot. Click opens the cited regulation, its
+/// verification result and every statutory reference with its text.
+class RegulationsButton extends StatelessWidget {
+  const RegulationsButton({
+    super.key,
+    required this.hazard,
+    this.verified,
+    this.verifiedBy = '',
+    this.issue = '',
+    this.fontSize = 11,
+  });
+
+  final Map hazard;
+
+  /// null = never checked; true / false = HazardValidator's verdict.
+  final bool? verified;
+  final String verifiedBy, issue;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final sl = SL.of(context);
+    final reg = '${hazard['regulation'] ?? ''}'.trim();
+    final refs = StatutoryInfoButton.refsOf(hazard['legalRefs']);
+    final legacy = '${hazard['legalBasis'] ?? ''}'.trim();
+    final n = (reg.isEmpty ? 0 : 1) + (refs.isNotEmpty ? refs.length : (legacy.isEmpty ? 0 : 1));
+    if (n == 0) return const SizedBox.shrink();
+    final dot = verified == null
+        ? sl.text4
+        : (verified! ? sl.greenText : sl.amberText);
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: () => _open(context, reg, refs, legacy),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: sl.isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF0F4FF),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: sl.border.withOpacity(0.6)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.gavel_rounded, size: fontSize + 2, color: sl.accentText),
+          const SizedBox(width: 5),
+          Text('Regulations ($n)',
+              style: TextStyle(color: sl.text1, fontSize: fontSize, fontWeight: FontWeight.w700)),
+          const SizedBox(width: 6),
+          Container(width: 7, height: 7, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
+          const SizedBox(width: 2),
+          Icon(Icons.chevron_right_rounded, size: fontSize + 4, color: sl.text3),
+        ]),
+      ),
+    );
+  }
+
+  void _open(BuildContext context, String reg, List<Map<String, dynamic>> refs, String legacy) {
+    final sl = SL.of(context);
+    final regRef = StatutoryInfoButton.refsOf(hazard['regulationRef']);
+    final status = verified == null
+        ? ''
+        : (verified!
+            ? 'Verified against ${verifiedBy.isEmpty ? 'reference' : verifiedBy}'
+            : (issue.isNotEmpty ? issue : 'Could not be verified — check before issuing'));
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: sl.isDark ? const Color(0xFF1C2333) : Colors.white,
+        insetPadding: const EdgeInsets.all(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560, maxHeight: 660),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (reg.isNotEmpty) ...[
+                    Text('CITED BY THE AI',
+                        style: TextStyle(color: sl.text3, fontSize: 10.5,
+                            fontWeight: FontWeight.w800, letterSpacing: 0.6)),
+                    const SizedBox(height: 4),
+                    Text(reg, style: TextStyle(color: sl.text1, fontSize: 14, fontWeight: FontWeight.w800)),
+                    if (status.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(status,
+                            style: TextStyle(
+                                color: verified == true ? sl.greenText : sl.amberText,
+                                fontSize: 11.5, fontWeight: FontWeight.w600)),
+                      ),
+                    if (regRef.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      _Details(refs: regRef, heading: 'What it says',
+                          subject: '', excerptChars: 100000, sl: sl),
+                    ],
+                    const SizedBox(height: 14),
+                  ],
+                  if (refs.isNotEmpty)
+                    _Details(refs: refs, heading: 'Statutory legal basis',
+                        subject: '${hazard['name'] ?? ''}', excerptChars: 100000, sl: sl)
+                  else if (legacy.isNotEmpty) ...[
+                    Text('STATUTORY LEGAL BASIS',
+                        style: TextStyle(color: sl.text3, fontSize: 10.5,
+                            fontWeight: FontWeight.w800, letterSpacing: 0.6)),
+                    const SizedBox(height: 4),
+                    Text(legacy, style: TextStyle(color: sl.text2, fontSize: 12, height: 1.4)),
+                  ],
+                ]),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}

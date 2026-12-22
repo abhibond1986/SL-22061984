@@ -1473,26 +1473,20 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                           style: TextStyle(color: sl.text2, fontSize: 11,
                               height: 1.4)),
                       ],
-                      if ((h['regulation']?.toString() ?? '').isNotEmpty) ...[
-                        const SizedBox(height: 3),
-                        Row(children: [
-                          const Text('⚖️ ', style: TextStyle(fontSize: 9)),
-                          Expanded(child: Text(
-                            h['regulation']?.toString() ?? '',
-                            style: TextStyle(color: sl.text4, fontSize: 9,
-                                fontStyle: FontStyle.italic))),
-                          if (h['regulationRef'] is Map)
-                            StatutoryInfoButton(
-                              refs: StatutoryInfoButton.refsOf(h['regulationRef']),
-                              heading: 'Cited regulation',
-                              subject: h['name']?.toString() ?? '',
-                              size: 13),
-                        ]),
+                      // ★ 2026-12-22: regulations behind one button.
+                      if ((h['regulation']?.toString() ?? '').isNotEmpty ||
+                          h['legalRefs'] is List ||
+                          (h['legalBasis']?.toString() ?? '').isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        RegulationsButton(
+                          hazard: h,
+                          verified: h['confidenceReasons'] is List
+                              ? h['regulationVerified'] == true
+                              : null,
+                          verifiedBy: h['regulationVerifiedBy']?.toString() ?? '',
+                          issue: h['regulationIssue']?.toString() ?? '',
+                          fontSize: 11),
                       ],
-                      // ★ 2026-12-22: statutory knowledge base — compact line
-                      // with an "i" (hover / tap) for the full requirement.
-                      const SizedBox(height: 3),
-                      LegalBasisLine(hazard: h, fontSize: 11),
                       if ((h['correctiveAction']?.toString() ?? '').isNotEmpty) ...[
                         const SizedBox(height: 5),
                         Container(

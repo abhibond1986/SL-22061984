@@ -28,6 +28,8 @@ import 'incident_detail_screen.dart';
 import '../widgets/universal_app_bar.dart';
 import '../widgets/wsa_bar_chart.dart';
 import '../widgets/my_assignments_card.dart';
+import '../services/spi_service.dart';
+import 'admin/spi_panel.dart';
 import '../widgets/mamr_home_card.dart';
 import '../services/mamr_service.dart';
 import '../services/assignment_notifications.dart';
@@ -93,6 +95,7 @@ class _HomeTabState extends State<HomeTab> {
     RealtimeSync.incidentsRevision.addListener(_onRealtime);
     AdminMasterData.revision.addListener(_onRealtime);
     MamrService.revision.addListener(_loadMyMamrArea);
+    _loadSpiAccess();
     // ★ 2026-12-22: the MAMR shortcut and card follow the visibility rule
     // (hidden until the admin uploads this user's plant list).
     MamrService.visibleForCurrentUser.addListener(_rebuild);
@@ -232,6 +235,20 @@ class _HomeTabState extends State<HomeTab> {
   int _loadGen = 0;
 
   void _rebuild() { if (mounted) setState(() {}); }
+
+  bool _spiGranted = false;
+  Future<void> _loadSpiAccess() async {
+    final g = await SpiService.isGranted(widget.user).catchError((_) => false);
+    if (mounted && g != _spiGranted) setState(() => _spiGranted = g);
+  }
+
+  Widget _spiCard(SL sl) => _actionCard(sl,
+      icon: Icons.speed_rounded,
+      label: 'SPI v5 (Testing)',
+      color: const Color(0xFF1D4ED8),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => SpiScreen(
+              actor: widget.user?['username']?.toString() ?? ''))));
 
   /// Refresh this screen.
   ///
@@ -473,6 +490,11 @@ class _HomeTabState extends State<HomeTab> {
                   const WsaBarChart(),
                   const SizedBox(height: 18),
                   _quickActionsGrid(sl),
+                  // ★ 2026-12-22: SPI v5 testing, for users the admin chose.
+                  if (_spiGranted)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                      child: _spiCard(sl)),
                   const SizedBox(height: 18),
                   _weeklyTrendCard(sl),
                   const SizedBox(height: 18),

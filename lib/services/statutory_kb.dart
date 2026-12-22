@@ -249,21 +249,22 @@ class StatutoryKb {
 
   /// A plain-language answer built only from the pack, for when no AI model
   /// can be reached (offline). Lists the governing extracts with citations.
-  static String offlineAnswer(String query, List<SkbHit> hits) {
+  static String offlineAnswer(String query, List<SkbHit> hits,
+      {int maxItems = 4}) {
     if (hits.isEmpty) return '';
     // Shown to the user as fact with no model in between, so weak matches
     // (< 40% of the best) are left out entirely.
     final top = hits.map((h) => h.score).reduce((a, b) => a > b ? a : b);
     final ordered =
         StatutoryPack.ordered(hits.where((h) => h.score >= top * 0.4).toList());
-    final b = StringBuffer()
-      ..writeln('📘 From the statutory knowledge base (offline):\n');
-    for (var i = 0; i < ordered.length && i < 4; i++) {
+    // Answer-first: the clause text, then its short reference. No banner,
+    // no document titles or legal-force labels (those are in Sources).
+    final b = StringBuffer();
+    for (var i = 0; i < ordered.length && i < maxItems; i++) {
       final h = ordered[i];
       b
-        ..writeln('${i + 1}. ${h.citation} — ${h.doc.title}')
-        ..writeln('   (${h.doc.label})')
-        ..writeln('   "${StatutoryPack.excerpt(h.text, query, 420)}"\n');
+        ..writeln(StatutoryPack.excerpt(h.text, query, 300))
+        ..writeln('[${StatutoryPack.shortCitation(h)}]\n');
     }
     if (ordered.any((h) => h.doc.isRepealedAct)) {
       b.writeln('Note: the Factories Act 1948 was repealed on 21-11-2025 by the '

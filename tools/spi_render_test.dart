@@ -16,6 +16,8 @@ import 'package:safety_lens/services/local_db.dart';
 import 'package:safety_lens/services/spi_core.dart';
 import 'package:safety_lens/services/mamr_core.dart';
 import 'package:safety_lens/widgets/mamr_profile_card.dart';
+import 'package:safety_lens/widgets/statutory_info.dart';
+import 'package:safety_lens/services/statutory_kb.dart';
 
 Future<void> _font(String family, List<String> files) async {
   final l = FontLoader(family);
@@ -95,6 +97,22 @@ void main() {
         const SpiPanel(actor: 'abhin'), act: () async {
       await t.tap(find.text('Load worked example (A-COB)'));
     });
+  });
+
+  testWidgets('regulations button', (t) async {
+    final h = <String, dynamic>{'name': 'Structural corrosion on beams', 'regulation': 'FA 1948 S7A(2)(d)',
+      'description': 'Visible: Rust and deterioration on elevated conveyor gallery beams.',
+      'correctiveAction': 'Inspect and repair corroded members.'};
+    await t.runAsync(() => StatutoryKb.attachLegalBasis({'hazards': [h]}, plant: 'ASP'));
+    await shoot(t, const Size(700, 760), 'regs_dialog',
+        Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Structural corrosion on beams'),
+          RegulationsButton(hazard: h, verified: true, verifiedBy: 'catalogue'),
+        ])), dark: true, act: () async {
+      await t.tap(find.byType(RegulationsButton));
+    });
+    await shoot(t, const Size(500, 120), 'regs_button',
+        Padding(padding: const EdgeInsets.all(20), child: RegulationsButton(hazard: h, verified: true)), dark: true);
   });
 
   testWidgets('spi panel phone', (t) async {
