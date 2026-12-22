@@ -30,6 +30,7 @@ import '../widgets/wsa_bar_chart.dart';
 import '../widgets/my_assignments_card.dart';
 import '../services/spi_service.dart';
 import 'admin/spi_panel.dart';
+import 'spi_dashboard.dart';
 import '../widgets/mamr_home_card.dart';
 import '../services/mamr_service.dart';
 import '../services/assignment_notifications.dart';
@@ -247,8 +248,9 @@ class _HomeTabState extends State<HomeTab> {
       label: 'SPI v5 (Testing)',
       color: const Color(0xFF1D4ED8),
       onTap: () => Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => SpiScreen(
-              actor: widget.user?['username']?.toString() ?? ''))));
+          builder: (_) => SpiHubScreen(
+              actor: widget.user?['username']?.toString() ?? '',
+              adminMode: _isAdmin()))));
 
   /// Refresh this screen.
   ///

@@ -145,7 +145,8 @@ class SpiInput {
   final bool lofUnguardedHighRisk;
   // L5
   final int ptwCompliant, ptwAudited;
-  // L6
+  // L6 — activeContracts only feeds the auto CFSA plan (÷ 3 a month).
+  final int activeContracts;
   final int cfsaDone, cfsaPlanned, gatePassed, gateChecked;
   // L7
   final int dicLiquidated, dicDue, walksDone, walksPlanned;
@@ -159,6 +160,11 @@ class SpiInput {
   // Deductions
   final int concealedInjuries;
   final bool dataLate;
+
+  /// ★ 2026-12-22: fields filled automatically from Safety Lens data (see
+  /// spi_analytics.dart → SpiAuto). Only these are refreshed in the
+  /// background; anything the user typed is never overwritten.
+  final List<String> autoKeys;
 
   const SpiInput({
     this.plant = '',
@@ -191,6 +197,7 @@ class SpiInput {
     this.lofUnguardedHighRisk = false,
     this.ptwCompliant = 0,
     this.ptwAudited = 0,
+    this.activeContracts = 0,
     this.cfsaDone = 0,
     this.cfsaPlanned = 0,
     this.gatePassed = 0,
@@ -208,6 +215,7 @@ class SpiInput {
     this.auditPct,
     this.concealedInjuries = 0,
     this.dataLate = false,
+    this.autoKeys = const [],
   });
 
   double get totalManHours => regularManHours + contractManHours;
@@ -277,6 +285,7 @@ class SpiInput {
         'lofChecksPlanned': lofChecksPlanned,
         'lofUnguardedHighRisk': lofUnguardedHighRisk,
         'ptwCompliant': ptwCompliant, 'ptwAudited': ptwAudited,
+        'activeContracts': activeContracts,
         'cfsaDone': cfsaDone, 'cfsaPlanned': cfsaPlanned,
         'gatePassed': gatePassed, 'gateChecked': gateChecked,
         'dicLiquidated': dicLiquidated, 'dicDue': dicDue,
@@ -287,6 +296,7 @@ class SpiInput {
         'trainingPlanned': trainingPlanned,
         'auditPct': auditPct,
         'concealedInjuries': concealedInjuries, 'dataLate': dataLate,
+        if (autoKeys.isNotEmpty) 'autoKeys': autoKeys,
       };
 
   static SpiInput fromJson(Map m) {
@@ -312,6 +322,7 @@ class SpiInput {
       lofChecksEffective: i('lofChecksEffective'), lofChecksPlanned: i('lofChecksPlanned'),
       lofUnguardedHighRisk: m['lofUnguardedHighRisk'] == true,
       ptwCompliant: i('ptwCompliant'), ptwAudited: i('ptwAudited'),
+      activeContracts: i('activeContracts'),
       cfsaDone: i('cfsaDone'), cfsaPlanned: i('cfsaPlanned'),
       gatePassed: i('gatePassed'), gateChecked: i('gateChecked'),
       dicLiquidated: i('dicLiquidated'), dicDue: i('dicDue'),
@@ -321,6 +332,7 @@ class SpiInput {
       trainingDelivered: d('trainingDelivered'), trainingPlanned: d('trainingPlanned'),
       auditPct: n('auditPct'),
       concealedInjuries: i('concealedInjuries'), dataLate: m['dataLate'] == true,
+      autoKeys: ((m['autoKeys'] as List?) ?? const []).map((e) => '$e').toList(),
     );
   }
 }

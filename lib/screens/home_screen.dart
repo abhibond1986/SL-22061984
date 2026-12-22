@@ -17,6 +17,8 @@ import '../services/plant_scope.dart';
 import '../services/scan_jobs.dart';
 import '../services/notification_service.dart';
 import '../services/mamr_service.dart';
+import '../services/spi_service.dart';
+import 'spi_dashboard.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'login_screen.dart';
 import 'home_tab.dart';
@@ -151,6 +153,7 @@ class _HomeScreenState extends State<HomeScreen>
     // device asks once, the first time camera / mic / GPS is used. Only the
     // user's My Profile switches are loaded here; no prompt.
     final uname = (u?['username'] ?? u?['pno'] ?? '').toString();
+    _openSpiLinkIfRequested(u);
     DevicePermissions.loadFor(uname);
     // ★ 2026-10-27: register this phone for push (Android only; no-op
     // elsewhere) so an MAMR declaration can reach it with the app closed.
@@ -160,6 +163,26 @@ class _HomeScreenState extends State<HomeScreen>
     // HomeTab's own call cost one round-trip between them. No setState here: it
     // used to bump _syncKey, which remounted HomeTab and started a second sync.
     SyncService.fullSync().catchError((_) => <String, dynamic>{});
+  }
+
+  /// ★ 2026-12-22: the SPI page's own link (https://safetylens.in/?page=spi)
+  /// opens it straight after sign-in — for admins and users given SPI testing
+  /// access only.
+  bool _spiLinkHandled = false;
+  Future<void> _openSpiLinkIfRequested(Map<String, dynamic>? u) async {
+    if (_spiLinkHandled || u == null || !SpiLink.requested) return;
+    _spiLinkHandled = true;
+    final admin = PlantScope.isAdminUser(u);
+    final ok = admin || await SpiService.isGranted(u);
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('SPI v5 (Testing) is open only to users the admin has given access.')));
+      return;
+    }
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => SpiHubScreen(
+            actor: (u['username'] ?? '').toString(), adminMode: admin)));
   }
 
   Future<void> _signOut() async {

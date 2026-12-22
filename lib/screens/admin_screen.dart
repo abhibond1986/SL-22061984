@@ -75,6 +75,7 @@ import 'employee_profile_screen.dart';
 import '../services/branding.dart';
 import 'admin/branding_panel.dart';
 import 'admin/spi_panel.dart';
+import 'spi_dashboard.dart';
 import 'admin/statutory_kb_card.dart';
 import '../services/pdf_export_stub.dart'
     if (dart.library.html) '../services/pdf_export_web.dart' as html; // ignore: avoid_web_libraries_in_flutter
@@ -954,7 +955,8 @@ class _AdminScreenState extends State<AdminScreen>
       case 16: return _moduleAiTelemetry(sl);
       case 17: return BrandingPanel(actor: _currentActor);
       case 18: return MamrAdminPanel(actor: _currentActor, superAdmin: true);
-      case 19: return SpiPanel(actor: _currentActor);
+      // Dashboard | Data entry, same as the SPI page's own link.
+      case 19: return SpiHub(actor: _currentActor, adminMode: true);
       default: return _modulePlaceholder(m, sl);
     }
   }

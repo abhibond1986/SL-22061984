@@ -27,6 +27,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../main.dart';
 import '../../services/admin_master_data.dart';
+import '../../services/spi_analytics.dart';
 import '../../services/spi_service.dart';
 import '../../widgets/user_picker.dart';
 
@@ -105,6 +106,12 @@ class _SpiPanelState extends State<SpiPanel> {
   static const _cDocs = Color(0xFF7C3AED);
   static const _cAccess = Color(0xFF0F766E);
 
+  /// Fields currently filled by the auto-calculation, with the value it
+  /// wrote (to notice when the user types over it) and how it was worked out.
+  final Map<String, String> _autoVals = {};
+  Map<String, String> _autoBasis = const {};
+  bool _applying = false;
+
   List<String> _plantOptions = const [];
   List<String> _deptOptions = const [];
   Set<String> _access = const {};
@@ -153,6 +160,7 @@ class _SpiPanelState extends State<SpiPanel> {
     _Group('L5 · L6 · PTW / LOTO and contractors', 'L6 is N/A when the department has no contract workers.', [
       _F('ptwCompliant', 'PTW jobs compliant'),
       _F('ptwAudited', 'PTW jobs audited'),
+      _F('activeContracts', 'Active contracts'),
       _F('cfsaDone', 'CFSA done'),
       _F('cfsaPlanned', 'CFSA planned'),
       _F('gatePassed', 'Gate checks passed'),
@@ -218,9 +226,41 @@ class _SpiPanelState extends State<SpiPanel> {
     super.dispose();
   }
 
+  /// On every edit: (1) a field the user typed over stops being auto;
+  /// (2) re-derive what follows from the entries and write it into fields that
+  /// are blank or still auto. In the background, as they type.
   void _recalc() {
-    if (mounted) setState(() {});
+    if (_applying || !mounted) return;
+    for (final k in [..._autoVals.keys]) {
+      if (_c[k]!.text.trim() != _autoVals[k]) _autoVals.remove(k);
+    }
+    final x = _rawInput();
+    final derived = SpiAuto.derive(x);
+    _applying = true;
+    for (final k in [..._autoVals.keys]) {
+      if (!derived.values.containsKey(k)) {
+        _c[k]!.text = '';
+        _autoVals.remove(k);
+      }
+    }
+    for (final e in derived.values.entries) {
+      final ctrl = _c[e.key];
+      if (ctrl == null) continue;
+      final cur = ctrl.text.trim();
+      final blank = cur.isEmpty || cur == '0';
+      if (blank || _autoVals.containsKey(e.key)) {
+        final txt = _fmt(e.value);
+        if (ctrl.text != txt) ctrl.text = txt;
+        _autoVals[e.key] = txt;
+      }
+    }
+    _applying = false;
+    _autoBasis = derived.basis;
+    setState(() {});
   }
+
+  static String _fmt(num v) =>
+      v == v.roundToDouble() ? v.round().toString() : v.toString();
 
   Future<void> _load() async {
     final (docs, entries) = await SpiService.load();
@@ -249,6 +289,12 @@ class _SpiPanelState extends State<SpiPanel> {
 
   // ── form ⇄ input ──────────────────────────────────────────────────────
   SpiInput get _input {
+    final j = _rawInput().toJson();
+    j['autoKeys'] = _autoVals.keys.toList()..sort();
+    return SpiInput.fromJson(j);
+  }
+
+  SpiInput _rawInput() {
     final m = <String, dynamic>{
       'plant': _plant.text.trim(),
       'department': _dept.text.trim(),
@@ -270,6 +316,7 @@ class _SpiPanelState extends State<SpiPanel> {
   }
 
   void _fill(SpiInput x) {
+    _applying = true;
     final j = x.toJson();
     _plant.text = x.plant;
     _dept.text = x.department;
@@ -288,7 +335,14 @@ class _SpiPanelState extends State<SpiPanel> {
         _t[t.$1] = j[t.$1] == true;
       }
     }
-    setState(() {});
+    _applying = false;
+    _autoVals
+      ..clear()
+      ..addAll({
+        for (final k in x.autoKeys)
+          if (_c[k] != null) k: _c[k]!.text.trim(),
+      });
+    _recalc();
   }
 
   void _clear() => _fill(SpiInput(month: _month.text.trim()));
@@ -300,11 +354,17 @@ class _SpiPanelState extends State<SpiPanel> {
       });
 
   // ── actions ───────────────────────────────────────────────────────────
+  List<SpiIssue> get _issues => SpiValidator.check(_input,
+      plants: _plantOptions, departments: _deptOptions);
+
   Future<void> _saveEntry() async {
     final x = _input;
-    if (x.department.isEmpty || x.plant.isEmpty ||
-        !RegExp(r'^\d{4}-\d{2}$').hasMatch(x.month)) {
-      _say('Enter plant, department and month (yyyy-MM) before saving.', error: true);
+    // ★ 2026-12-22: field check — errors block the save.
+    final errors = _issues.where((i) => i.isError).toList();
+    if (errors.isNotEmpty) {
+      _say('Cannot save: ${errors.length} field${errors.length == 1 ? '' : 's'} '
+          'need correcting (see "Field check" and the fields marked in red).',
+          error: true);
       return;
     }
     final list = [
@@ -599,6 +659,8 @@ class _SpiPanelState extends State<SpiPanel> {
             ),
           ]),
           const SizedBox(height: 12),
+          _checkPanel(sl),
+          const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
             OutlinedButton.icon(
               onPressed: () => _fill(SpiInput.aCobExample),
@@ -648,6 +710,112 @@ class _SpiPanelState extends State<SpiPanel> {
     );
   }
 
+  /// A numeric field with its AUTO badge (calculated from other entries) and
+  /// its field-check result (red error / amber warning) underneath.
+  Widget _numField(SL sl, _F f) {
+    final issues = _fieldIssues[f.key] ?? const <SpiIssue>[];
+    final err = issues.where((i) => i.isError).map((i) => i.message).join(' ');
+    final warn = issues.where((i) => !i.isError).map((i) => i.message).join(' ');
+    final auto = _autoVals.containsKey(f.key);
+    final autoInk = _ink(sl, const Color(0xFF0D9488));
+    return TextField(
+      controller: _c[f.key],
+      keyboardType: TextInputType.numberWithOptions(decimal: f.decimal),
+      style: TextStyle(color: sl.text1, fontSize: 13,
+          fontWeight: auto ? FontWeight.w700 : FontWeight.w400),
+      decoration: _dec(sl, f.label).copyWith(
+        hintText: f.nullable ? 'blank = N/A' : '0',
+        hintStyle: TextStyle(color: sl.text4, fontSize: 12),
+        suffixIcon: auto
+            ? Tooltip(
+                message: 'AUTO — ${_autoBasis[f.key] ?? 'calculated'}. Type to override.',
+                child: Icon(Icons.auto_awesome, size: 16, color: autoInk))
+            : null,
+        errorText: err.isEmpty ? null : err,
+        errorMaxLines: 3,
+        helperText: err.isNotEmpty
+            ? null
+            : (warn.isNotEmpty ? warn : (auto ? 'AUTO · ${_autoBasis[f.key] ?? ''}' : null)),
+        helperMaxLines: 3,
+        helperStyle: TextStyle(
+            color: warn.isNotEmpty ? sl.amberText : autoInk, fontSize: 10.5),
+      ),
+    );
+  }
+
+  Map<String, List<SpiIssue>> get _fieldIssues {
+    final m = <String, List<SpiIssue>>{};
+    for (final i in _issues) {
+      m.putIfAbsent(i.field, () => []).add(i);
+    }
+    return m;
+  }
+
+  /// "Field check" summary above Save.
+  Widget _checkPanel(SL sl) {
+    final issues = _issues;
+    final errors = issues.where((i) => i.isError).length;
+    final warns = issues.length - errors;
+    final c = errors > 0 ? sl.redText : (warns > 0 ? sl.amberText : sl.greenText);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: c.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: c.withOpacity(0.45)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(errors > 0 ? Icons.error_outline : (warns > 0 ? Icons.warning_amber_rounded : Icons.verified_outlined),
+              size: 18, color: c),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+                errors == 0 && warns == 0
+                    ? 'Field check: all entries consistent with the SPI v5 requirements.'
+                    : 'Field check: $errors error${errors == 1 ? '' : 's'} (must fix before saving)'
+                        ' · $warns warning${warns == 1 ? '' : 's'} (please confirm)',
+                style: TextStyle(color: sl.text1, fontSize: 12.5, fontWeight: FontWeight.w700)),
+          ),
+        ]),
+        for (final i in issues.take(8))
+          Padding(
+            padding: const EdgeInsets.only(top: 4, left: 24),
+            child: Text('${i.isError ? '×' : '!'}  ${_fieldName(i.field)}: ${i.message}',
+                style: TextStyle(color: i.isError ? sl.redText : sl.amberText, fontSize: 11.5, height: 1.3)),
+          ),
+        if (issues.length > 8)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, left: 24),
+            child: Text('+ ${issues.length - 8} more — see the marked fields',
+                style: TextStyle(color: sl.text3, fontSize: 11.5)),
+          ),
+        if (_autoVals.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 24),
+            child: Text('${_autoVals.length} field${_autoVals.length == 1 ? '' : 's'} calculated '
+                'automatically from your entries (marked AUTO).',
+                style: TextStyle(color: _ink(sl, const Color(0xFF0D9488)), fontSize: 11.5)),
+          ),
+      ]),
+    );
+  }
+
+  String _fieldName(String key) {
+    if (key == 'plant') return 'Plant';
+    if (key == 'department') return 'Department';
+    if (key == 'month') return 'Month';
+    for (final g in _groups) {
+      for (final f in g.fields) {
+        if (f.key == key) return f.label;
+      }
+      for (final t in g.toggles) {
+        if (t.$1 == key) return t.$2;
+      }
+    }
+    return key;
+  }
+
   Widget _groupTile(SL sl, _Group g, bool open) {
     final i = _groups.indexOf(g);
     final (color, icon) = _groupStyle[i % _groupStyle.length];
@@ -687,14 +855,7 @@ class _SpiPanelState extends State<SpiPanel> {
               for (final f in g.fields)
                 SizedBox(
                   width: f.decimal ? 190 : 165,
-                  child: TextField(
-                    controller: _c[f.key],
-                    keyboardType: TextInputType.numberWithOptions(decimal: f.decimal),
-                    style: TextStyle(color: sl.text1, fontSize: 13),
-                    decoration: _dec(sl, f.label).copyWith(
-                        hintText: f.nullable ? 'blank = N/A' : '0',
-                        hintStyle: TextStyle(color: sl.text4, fontSize: 12)),
-                  ),
+                  child: _numField(sl, f),
                 ),
               ]),
             ),
@@ -714,6 +875,9 @@ class _SpiPanelState extends State<SpiPanel> {
   }
 
   // ── result ────────────────────────────────────────────────────────────
+  static bool _incomplete(SpiResult r) =>
+      r.input.totalManHours <= 0 || r.input.persons <= 0;
+
   Widget _resultCard(SL sl, SpiResult r) {
     final band = r.band;
     String f1(double v) => v.toStringAsFixed(1);
@@ -723,8 +887,9 @@ class _SpiPanelState extends State<SpiPanel> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _sectionTitle(Icons.insights_rounded, 'Scorecard', color: _cScore),
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text(f1(r.spi),
-              style: TextStyle(color: _bandText(sl, band), fontSize: 44,
+          // No score until the exposure that every rate depends on is entered.
+          Text(_incomplete(r) ? '—' : f1(r.spi),
+              style: TextStyle(color: _incomplete(r) ? sl.text4 : _bandText(sl, band), fontSize: 44,
                   fontWeight: FontWeight.w900, height: 1)),
           const SizedBox(width: 6),
           Padding(
@@ -739,8 +904,8 @@ class _SpiPanelState extends State<SpiPanel> {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: _bandFill(band).withOpacity(0.6)),
             ),
-            child: Text(band.label,
-                style: TextStyle(color: _bandText(sl, band), fontSize: 13,
+            child: Text(_incomplete(r) ? 'Incomplete' : band.label,
+                style: TextStyle(color: _incomplete(r) ? sl.text3 : _bandText(sl, band), fontSize: 13,
                     fontWeight: FontWeight.w800)),
           ),
         ]),
