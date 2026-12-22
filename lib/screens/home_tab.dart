@@ -968,18 +968,13 @@ class _HomeTabState extends State<HomeTab> {
         _sectionTitle(sl, I18n.t('home.quickActions'), Icons.flash_on_rounded),
         const SizedBox(height: 10),
         Row(children: [
-          // ★ 2026-12-22: this opens the MAMR tab, which stays hidden until the
-          // admin uploads the user's plant list — and _changeTab refuses a
-          // hidden tab, so the card would do nothing. Near Miss then takes the
-          // full row (same pattern as the SOP Scan card below).
-          if (MamrService.visibleForCurrentUser.value) ...[
-            Expanded(child: _actionCard(sl,
-                icon: Icons.camera_alt_rounded,
-                label: I18n.t('home.startScan'),
-                color: const Color(0xFF8B5CF6),
-                onTap: () => widget.onTabChange(AppTabs.aiScan))),
-            const SizedBox(width: 8),
-          ],
+          // AI Hazard Scan is available to every user (2026-12-22, round 2).
+          Expanded(child: _actionCard(sl,
+              icon: Icons.camera_alt_rounded,
+              label: I18n.t('home.startScan'),
+              color: const Color(0xFF8B5CF6),
+              onTap: () => widget.onTabChange(AppTabs.aiScan))),
+          const SizedBox(width: 8),
           Expanded(child: _actionCard(sl,
               icon: Icons.warning_amber_rounded,
               label: I18n.t('home.reportNearMiss'),

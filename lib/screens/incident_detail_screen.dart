@@ -9,6 +9,7 @@ import '../services/device_permissions.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import '../widgets/statutory_info.dart';
 import '../main.dart';
 import '../widgets/content_width.dart';
 import '../services/local_db.dart';
@@ -1480,19 +1481,18 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                             h['regulation']?.toString() ?? '',
                             style: TextStyle(color: sl.text4, fontSize: 9,
                                 fontStyle: FontStyle.italic))),
+                          if (h['regulationRef'] is Map)
+                            StatutoryInfoButton(
+                              refs: StatutoryInfoButton.refsOf(h['regulationRef']),
+                              heading: 'Cited regulation',
+                              subject: h['name']?.toString() ?? '',
+                              size: 13),
                         ]),
                       ],
-                      // ★ 2026-12-22: statutory knowledge base.
-                      if ((h['legalBasis']?.toString() ?? '').isNotEmpty) ...[
-                        const SizedBox(height: 3),
-                        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Icon(Icons.menu_book_outlined, size: 11, color: sl.accentText),
-                          const SizedBox(width: 4),
-                          Expanded(child: Text(
-                            'Legal basis: ${h['legalBasis']}',
-                            style: TextStyle(color: sl.text3, fontSize: 11, height: 1.3))),
-                        ]),
-                      ],
+                      // ★ 2026-12-22: statutory knowledge base — compact line
+                      // with an "i" (hover / tap) for the full requirement.
+                      const SizedBox(height: 3),
+                      LegalBasisLine(hazard: h, fontSize: 11),
                       if ((h['correctiveAction']?.toString() ?? '').isNotEmpty) ...[
                         const SizedBox(height: 5),
                         Container(

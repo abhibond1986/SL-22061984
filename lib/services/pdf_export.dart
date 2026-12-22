@@ -884,6 +884,21 @@ class PdfExport {
   /// it and prints fine; anything above U+00FF does not and comes out as an empty
   /// rectangle. That is what happened to the line-of-fire captions, which used
   /// `→` and read "1 crane load [] worker below".
+  /// Compact references for the PDF cell ("OSHWC-CR-2026 r.23 · SG-29 cl.3.2
+  /// (p.54)") — the full clause text is in the app's "i" popup.
+  static String _legalBasisShort(Map h) {
+    final refs = h['legalRefs'];
+    if (refs is List && refs.isNotEmpty) {
+      return [
+        for (final r in refs)
+          if (r is Map)
+            '${r['repealed'] == true ? 'earlier ' : ''}${r['short'] ?? r['cite'] ?? ''}'
+            '${(r['page'] is num && (r['page'] as num) > 0) ? ' (p.${r['page']})' : ''}',
+      ].join(' · ');
+    }
+    return (h['legalBasis']?.toString() ?? '').trim();
+  }
+
   static String _safe(String s) => s
       .replaceAll(RegExp(r'[‒–—―]'), '-') // ‒–—―  → -
       .replaceAll('‘', "'").replaceAll('’', "'")      // ‘ ’ → '
@@ -2343,8 +2358,8 @@ class PdfExport {
               // appended under the model's citation, current law first.
               child: pw.Text(_safe([
                     h['regulation']?.toString() ?? '',
-                    if ((h['legalBasis']?.toString() ?? '').trim().isNotEmpty)
-                      'Legal basis: ${h['legalBasis']}',
+                    if (_legalBasisShort(h).isNotEmpty)
+                      'Legal basis: ${_legalBasisShort(h)}',
                   ].where((s) => s.trim().isNotEmpty).join('\n')),
                 style: pw.TextStyle(fontSize: 7, color: _textMed,
                   lineSpacing: 1.3))),

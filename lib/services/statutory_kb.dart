@@ -203,12 +203,24 @@ class StatutoryKb {
       final state = plant.isEmpty ? '' : await stateFor({'plant': plant});
       for (final raw in hazards) {
         if (raw is! Map) continue;
-        if ('${raw['legalBasis'] ?? ''}'.trim().isNotEmpty) continue;
-        final text = '${raw['name'] ?? ''} ${raw['description'] ?? ''} '
+        // `legalRefs` (the popup details) is the marker: older results that
+        // carry only the one-line `legalBasis` are enriched again.
+        if (raw['legalRefs'] is List) continue;
+        final name = '${raw['name'] ?? ''}';
+        final text = '$name ${raw['description'] ?? ''} '
             '${raw['type'] ?? ''} ${raw['correctiveAction'] ?? ''}';
-        final line = StatutoryPack.legalBasisLine(
-            p.legalBasisFor(text, state: state));
-        if (line.isNotEmpty) raw['legalBasis'] = line;
+        final hits = p.legalBasisFor(text, name: name, state: state);
+        raw['legalBasis'] = StatutoryPack.legalBasisLine(hits);
+        raw['legalRefs'] = [
+          for (final h in hits) StatutoryPack.refDetails(h, query: text),
+        ];
+        // The AI's own citation (e.g. "FA 1948 S14"), resolved to its clause
+        // in the pack so the "i" next to it can show the actual text.
+        final reg = '${raw['regulation'] ?? ''}'.trim();
+        final regHit = reg.isEmpty ? null : p.lookupCitation(reg);
+        if (regHit != null) {
+          raw['regulationRef'] = StatutoryPack.refDetails(regHit, query: text);
+        }
       }
     } catch (e) {
       debugPrint('StatutoryKb: legal basis skipped -> $e');

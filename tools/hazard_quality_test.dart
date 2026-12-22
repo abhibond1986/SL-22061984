@@ -1086,6 +1086,88 @@ void main() {
   ok(!'${cachedSum['summary']}'.contains('Sentence'),
       'already-checked (cached) result still gets its summary tidied');
 
+  // ── Subject grounding (2026-12-22: grab-bucket photo reported as a wagon) ──
+  {
+    Map<String, dynamic> grab() => {
+          'mainSubject': 'grab bucket hanging from crane ropes over ore stockpile',
+          'sceneInventory': 'Grab bucket on wire ropes above red ore stockpiles, '
+              'overhead crane structure top left, conveyor galleries, chimneys and '
+              'process plant in the background, no people visible.',
+          'summary': 'A stationary wagon on rail is visible with no scotch blocks at '
+              'its wheels, leaving it free to roll. The bare rail ahead of and behind '
+              'the wheels confirms the absence of chocks.',
+          'overallRisk': 'HIGH',
+          'riskScore': 62,
+          'wheelCheck': {
+            'vehicle': 'stationary wagon',
+            'wheelsVisible': true,
+            'scotchBlock': 'not_seen',
+            'evidence': 'bare rail ahead of and behind both near-side wheels',
+          },
+          'lineOfFire': {
+            'verdict': 'ZONE_ONLY',
+            'paths': [
+              {'source': 'Stationary wagon', 'energy': 'GRAVITY',
+               'evidence': 'no chock', 'exposure': 'roll-away path'},
+            ],
+          },
+          'hazards': [
+            {
+              'name': 'Wagon without scotch blocks',
+              'description': 'Visible: stationary wagon on rail with bare rail ahead '
+                  'of and behind both near-side wheels, no scotch blocks.',
+              'severity': 'HIGH',
+              'regulation': 'FA 1948 S7A(2)(d)',
+              'correctiveAction': 'Install scotch blocks',
+              'visualEvidence': 'bare rail at wheels',
+            },
+          ],
+        };
+    final r = grab();
+    HazardQuality.apply(r);
+    final hz = (r['hazards'] as List?) ?? const [];
+    ok(hz.isEmpty, 'grab photo: invented wagon finding withdrawn (got ${hz.length})');
+    ok(r['wheelCheck'] == null, 'grab photo: wheel check not filed');
+    ok(!(r['summary'] as String).toLowerCase().contains('wagon'),
+        'grab photo: wagon sentence removed from summary');
+    ok((r[HazardQuality.kWithdrawnKey] as List).length == 1,
+        'grab photo: withdrawal recorded with reason');
+    ok(r['overallRisk'] == 'LOW', 'grab photo: banner not left at HIGH');
+    final lofPaths = ((r['lineOfFire'] as Map?)?['paths'] as List?) ?? const [];
+    ok(lofPaths.every((p) => !'$p'.toLowerCase().contains('wagon')),
+        'grab photo: wagon line-of-fire path withdrawn');
+
+    // A real wagon in the inventory keeps its finding.
+    final w = grab()
+      ..['mainSubject'] = 'yellow wagon standing on rails'
+      ..['sceneInventory'] = 'Yellow wagon no. 10 on rails, wheels on rail head, '
+          'ballast, track in foreground.';
+    HazardQuality.apply(w);
+    ok(((w['hazards'] as List?) ?? const []).isNotEmpty,
+        'real wagon in inventory: finding kept');
+
+    // A safety-belt hazard is not a conveyor finding.
+    final h = <String, dynamic>{
+      'mainSubject': 'worker on scaffold at height',
+      'sceneInventory': 'Worker on a steel scaffold platform, no harness visible, '
+          'structure behind him, sky above.',
+      'hazards': [
+        {'name': 'No safety belt at height', 'description': 'Visible: worker on '
+            'scaffold without safety belt anchored.', 'severity': 'HIGH',
+         'correctiveAction': 'Provide harness', 'visualEvidence': 'no harness'},
+      ],
+    };
+    HazardQuality.apply(h);
+    ok(((h['hazards'] as List?) ?? const []).length == 1,
+        'safety belt hazard not mistaken for a conveyor');
+
+    // No description of the frame: nothing withdrawn.
+    final none = grab()..remove('mainSubject')..['sceneInventory'] = '';
+    HazardQuality.apply(none);
+    ok(((none['hazards'] as List?) ?? const []).isNotEmpty,
+        'no inventory at all: rule does not fire');
+  }
+
   print('');
   print('$_pass passed, $_fail failed');
   if (_fail > 0) throw StateError('$_fail assertion(s) failed');

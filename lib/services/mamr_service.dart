@@ -61,14 +61,60 @@ class MamrService {
   static Future<bool> isVisibleFor(Map<String, dynamic>? user) async {
     if (user == null) return false;
     final isAdmin = PlantScope.isAdminUser(user);
-    final scope = await PlantScope.forUser(user);
     return MamrVisibility.decide(
       isAdmin: isAdmin,
       isSed: !isAdmin && await isSed(user),
-      seesAllPlants: scope.seesAllPlants,
-      ownPlant: await userPlantCode(user),
-      registers: (await getAllRegisters()).values,
+      isGranted: !isAdmin && await isGranted(user),
     );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  MAMR ACCESS — explicit admin grant (2026-12-22)
+  // ═══════════════════════════════════════════════════════════════════════
+  // master_data `mamr_access` = ["username", …]. A master_data row rather than
+  // an app_users column for the same reason as `mamr_sed` (header note).
+
+  static Future<Set<String>> getAccess() async {
+    final prefs = await SharedPreferences.getInstance();
+    return _decodeAccess(prefs.getString(_kPrefsAccess));
+  }
+
+  static Set<String> _decodeAccess(dynamic raw) {
+    try {
+      final v = raw is String ? jsonDecode(raw) : raw;
+      if (v is! List) return <String>{};
+      return v
+          .map((e) => e.toString().trim().toLowerCase())
+          .where((e) => e.isNotEmpty)
+          .toSet();
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  static Future<bool> isGranted(Map<String, dynamic>? user) async {
+    if (user == null) return false;
+    return MamrVisibility.granted(
+        AssignmentInbox.identities(user), await getAccess());
+  }
+
+  /// Grant or revoke MAMR access for one username. Returns true when the
+  /// server has it (false = queued, re-sent by [flushPending]).
+  static Future<bool> setAccess(String username, bool on) =>
+      setAccessMany([username], on);
+
+  static Future<bool> setAccessMany(Iterable<String> usernames, bool on) async {
+    final set = await getAccess();
+    for (final u in usernames) {
+      final x = u.trim().toLowerCase();
+      if (x.isEmpty) continue;
+      on ? set.add(x) : set.remove(x);
+    }
+    final list = set.toList()..sort();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kPrefsAccess, jsonEncode(list));
+    revision.value++;
+    return _push(_kAccessKey, list);
   }
 
   static Future<bool> refreshVisibility(Map<String, dynamic>? user) async {
@@ -82,6 +128,8 @@ class MamrService {
   static const String _kPrefsReg = 'mamr_register_';
   static const String _kPrefsSed = 'mamr_sed_map';
   static const String _kPending = 'mamr_pending_push';
+  static const String _kAccessKey = 'mamr_access';
+  static const String _kPrefsAccess = 'mamr_access_list';
 
   static String remoteKeyFor(String code) =>
       '$_kPrefix${code.trim().toUpperCase()}';
@@ -310,6 +358,9 @@ class MamrService {
   static Future<List<MamrDeclaration>> declarationsFor(
       Map<String, dynamic>? user) async {
     if (user == null) return const [];
+    // ★ 2026-12-22: no "You are the MAMR" notice for a user without MAMR
+    // access — the section it points to is hidden from them.
+    if (!await isVisibleFor(user)) return const [];
     final regs = await getAllRegisters();
     return MamrDeclaration.forUser(regs.values,
         AssignmentInbox.identities(user), user['mobile']?.toString() ?? '');
@@ -447,6 +498,8 @@ class MamrService {
     for (final key in pending) {
       if (key == _kSedKey) {
         await _push(key, await getSedMap());
+      } else if (key == _kAccessKey) {
+        await _push(key, (await getAccess()).toList()..sort());
       } else if (key.startsWith(_kPrefix)) {
         final reg = await getRegister(key.substring(_kPrefix.length));
         await _push(key, reg.toJson());
@@ -470,6 +523,12 @@ class MamrService {
         final enc = jsonEncode(_decodeSed(e.value));
         if (prefs.getString(_kPrefsSed) != enc) {
           await prefs.setString(_kPrefsSed, enc);
+          changed = true;
+        }
+      } else if (e.key == _kAccessKey) {
+        final enc = jsonEncode(_decodeAccess(e.value).toList()..sort());
+        if (prefs.getString(_kPrefsAccess) != enc) {
+          await prefs.setString(_kPrefsAccess, enc);
           changed = true;
         }
       } else if (e.key.startsWith(_kPrefix)) {

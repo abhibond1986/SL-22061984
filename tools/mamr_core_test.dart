@@ -214,25 +214,19 @@ void main() {
     ok(MamrDeclaration.newlyDeclared(reg, reg.copyWith(areas: [a1])).isEmpty, 'removal declares nobody');
   }
 
-  // ── MamrVisibility (2026-12-22): hidden until the plant's list is uploaded ──
+  // ── MamrVisibility (2026-12-22, round 2): explicit grant ──
   {
-    const area = MamrArea(id: 'ASP-001', sn: 1, dept: 'SMS', area: 'Pit Side', persons: []);
-    const asp = MamrRegister(plant: 'ASP', areas: [area]);
-    const aspOff = MamrRegister(plant: 'ASP', areas: [MamrArea(id: 'ASP-001', sn: 1, dept: 'SMS', area: 'Pit Side', persons: [], active: false)]);
-    const bspEmpty = MamrRegister(plant: 'BSP');
-    bool v({bool admin = false, bool sed = false, bool all = false, String own = '', List<MamrRegister> regs = const []}) =>
-        MamrVisibility.decide(isAdmin: admin, isSed: sed, seesAllPlants: all, ownPlant: own, registers: regs);
-    ok(!v(own: 'ASP'), 'plant user, nothing uploaded: hidden');
-    ok(v(own: 'ASP', regs: [asp]), 'plant user, own list uploaded: visible');
-    ok(v(own: 'asp ', regs: [asp]), 'own plant code compared case/space-insensitively');
-    ok(!v(own: 'BSP', regs: [asp, bspEmpty]), 'another plant uploaded, own list empty: hidden');
-    ok(!v(own: 'ASP', regs: [aspOff]), 'list with every area deactivated does not unlock');
-    ok(v(admin: true), 'admin always sees MAMR (uploads and tests it)');
-    ok(v(sed: true, own: 'BSP'), 'SED sees MAMR before upload (maintains the list)');
-    ok(!v(all: true), 'org-level user, nothing uploaded: hidden');
-    ok(v(all: true, regs: [bspEmpty, asp]), 'org-level user, any list uploaded: visible');
-    ok(v(own: '', regs: [asp]), 'no resolvable plant behaves as org-level');
-    ok(!v(own: '', regs: [const MamrRegister(plant: '', areas: [area])]), 'register without plant code ignored');
+    bool v({bool admin = false, bool sed = false, bool granted = false}) =>
+        MamrVisibility.decide(isAdmin: admin, isSed: sed, isGranted: granted);
+    ok(!v(), 'ordinary user without a grant: MAMR hidden');
+    ok(v(granted: true), 'granted user: MAMR shown');
+    ok(v(admin: true), 'admin always sees MAMR');
+    ok(v(sed: true), 'SED sees MAMR');
+    ok(MamrVisibility.granted({'22061984', 'abhin'}, ['ABHIN ']),
+        'grant matched case/space-insensitively on username');
+    ok(MamrVisibility.granted({'22061984'}, ['22061984']), 'grant matched on P.no');
+    ok(!MamrVisibility.granted({'other'}, ['abhin']), 'other users not granted');
+    ok(!MamrVisibility.granted(<String>{}, ['abhin']), 'no identity: not granted');
   }
 
   print('mamr_core: $_pass passed, $_fail failed');

@@ -221,35 +221,40 @@ class GeoService {
         }
       }
 
-      // Draw semi-transparent black background bar at bottom
-      final barHeight = 80;
+      // ★ 2026-12-22: sized to the image. The bar was a fixed 80 px with
+      // 48 px and 24 px fonts, drawn on the ~506 px-wide copy a 900 px
+      // portrait photo becomes — the text overflowed the frame and the stamp
+      // dominated the evidence photo ("2 … GPS" filling the PDF thumbnail).
+      final w = image.width;
+      final big = w >= 1100 ? img.arial48 : (w >= 560 ? img.arial24 : img.arial14);
+      final small = w >= 1100 ? img.arial24 : img.arial14;
+      final bigH = w >= 1100 ? 48 : (w >= 560 ? 24 : 14);
+      final smallH = w >= 1100 ? 24 : 14;
+      final pad = (w * 0.02).clamp(6, 20).round();
+      final barHeight = pad * 3 + bigH + (locationText.isEmpty ? 0 : smallH);
       img.fillRect(
         image,
         x1: 0,
         y1: image.height - barHeight,
         x2: image.width,
         y2: image.height,
-        color: img.ColorRgba8(0, 0, 0, 180), // Semi-transparent black
+        color: img.ColorRgba8(0, 0, 0, 170),
       );
-
-      // Draw timestamp (white text)
       img.drawString(
         image,
         timestamp,
-        font: img.arial48,
-        x: 20,
-        y: image.height - barHeight + 10,
+        font: big,
+        x: pad,
+        y: image.height - barHeight + pad,
         color: img.ColorRgba8(255, 255, 255, 255),
       );
-
-      // Draw location (white text)
       if (locationText.isNotEmpty) {
         img.drawString(
           image,
           locationText,
-          font: img.arial24,
-          x: 20,
-          y: image.height - barHeight + 50,
+          font: small,
+          x: pad,
+          y: image.height - barHeight + pad * 2 + bigH,
           color: img.ColorRgba8(255, 255, 255, 255),
         );
       }

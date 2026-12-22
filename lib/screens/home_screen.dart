@@ -133,7 +133,9 @@ class _HomeScreenState extends State<HomeScreen>
   /// see an unchanged key for a changed meaning and refuse to swap the child.
   List<int> get _visibleTabs => [
         AppTabs.home,
-        if (MamrService.visibleForCurrentUser.value) AppTabs.aiScan,
+        // ★ 2026-12-22 (round 2): the AI Hazard Scan is for everyone; only its
+        // MAMR section is gated (inside AIScanTab).
+        AppTabs.aiScan,
         AppTabs.nearMiss,
         if (_canSeeSopScan) AppTabs.sopScan,
         AppTabs.askAi,
@@ -367,7 +369,12 @@ class _HomeScreenState extends State<HomeScreen>
       _NavItem(Icons.home_outlined,             Icons.home_rounded,             'Home'),
       // MAMR — My Area My Responsibility. Same slot (AppTabs.aiScan) and the
       // same photo-analysis screen, now tagged to an area of the plant.
-      _NavItem(Icons.place_outlined, Icons.place_rounded, 'MAMR'),
+      // Labelled MAMR only for users with MAMR access; everyone else gets the
+      // plain AI Hazard Scan in the same slot.
+      MamrService.visibleForCurrentUser.value
+          ? _NavItem(Icons.place_outlined, Icons.place_rounded, 'MAMR')
+          : _NavItem(Icons.document_scanner_outlined,
+              Icons.document_scanner_rounded, 'AI Scan'),
       _NavItem(Icons.warning_amber_outlined,    Icons.warning_amber_rounded,    'Near Miss'),
       // menu_book, not document_scanner: AI Scan already owns the scanner glyph
       // and at 22px the two are near-identical. An SOP is the rule book, so the

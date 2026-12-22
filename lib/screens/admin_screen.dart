@@ -276,6 +276,8 @@ class _AdminScreenState extends State<AdminScreen>
   String? _userExpandedUname;
   // MAMR SED list: plant code → usernames. See MamrService.
   Map<String, List<String>> _mamrSed = {};
+  /// ★ 2026-12-22: users granted MAMR access (master_data `mamr_access`).
+  Set<String> _mamrAccess = {};
 
   // ── User Management at 10,000 accounts ────────────────────────────────────
   // `_users` is whatever fetchUsers() returned, which is capped at 1,000 rows.
@@ -460,6 +462,9 @@ class _AdminScreenState extends State<AdminScreen>
     setState(() => _loading = true);
     MamrService.getSedMap().then((m) {
       if (mounted) setState(() => _mamrSed = m);
+    }).catchError((_) {});
+    MamrService.getAccess().then((a) {
+      if (mounted) setState(() => _mamrAccess = a);
     }).catchError((_) {});
     // Deliberately not awaited: the whole dashboard should never sit behind a
     // spinner waiting on a visitor counter. It fills in when it arrives.
@@ -5483,6 +5488,7 @@ class _AdminScreenState extends State<AdminScreen>
         if (e.value.any(ids.contains)) e.key,
     ];
     final isSed = sedPlants.isNotEmpty;
+    final hasMamr = ids.any(_mamrAccess.contains);
 
     final activity = _auditLog.where(
         (e) => e['actor']?.toString() == uname).toList();
@@ -5608,6 +5614,13 @@ class _AdminScreenState extends State<AdminScreen>
                       Icons.map_rounded,
                       isSed ? AppColors.red : const Color(0xFF0F766E),
                       () => _userToggleSed(u, sedPlants)),
+                  // ★ 2026-12-22: MAMR is off for everyone until granted here
+                  // (admins and SEDs always have it).
+                  if (!isAdm && !isSed)
+                    _userBtn(hasMamr ? 'Revoke MAMR access' : 'Grant MAMR access',
+                        Icons.place_rounded,
+                        hasMamr ? AppColors.red : const Color(0xFF0F766E),
+                        () => _userToggleMamrAccess(u, hasMamr)),
                   if (uname != 'admin' && uname != _currentActor)
                     _userBtn('Delete', Icons.delete_outline_rounded,
                         AppColors.red, () => _userDelete(u)),
@@ -5771,6 +5784,25 @@ class _AdminScreenState extends State<AdminScreen>
       meta: {'mamrSed': currentPlants.isEmpty ? 'granted' : 'revoked'});
     final m = await MamrService.getSedMap();
     if (mounted) setState(() => _mamrSed = m);
+    _toast(ok ? msg : '$msg on this device — will sync when online',
+        ok ? const Color(0xFF0F766E) : AppColors.amber);
+  }
+
+  /// Grant / revoke MAMR access (the MAMR section of the AI Hazard Scan tab,
+  /// the Home MAMR card, Reports → MAMR and Profile → MAMR).
+  Future<void> _userToggleMamrAccess(Map<String, dynamic> u, bool has) async {
+    final uname = (u['username']?.toString() ?? '').trim().toLowerCase();
+    if (uname.isEmpty) return;
+    final ok = await MamrService.setAccess(uname, !has);
+    await AdminAudit.log(
+      action: AdminAudit.actUserRoleChange,
+      actor: _currentActor,
+      target: uname,
+      targetName: u['name']?.toString(),
+      meta: {'mamrAccess': has ? 'revoked' : 'granted'});
+    final a = await MamrService.getAccess();
+    if (mounted) setState(() => _mamrAccess = a);
+    final msg = has ? 'MAMR access revoked' : 'MAMR access granted';
     _toast(ok ? msg : '$msg on this device — will sync when online',
         ok ? const Color(0xFF0F766E) : AppColors.amber);
   }

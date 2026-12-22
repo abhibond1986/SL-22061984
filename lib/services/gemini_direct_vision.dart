@@ -979,6 +979,9 @@ $causeBlock
       // repaired) where a hazard is most likely to have been half-invented.
       final inventoryMatch =
           RegExp(r'"sceneInventory"\s*:\s*"([^"]*)"').firstMatch(json);
+      // ★ 2026-12-22: first key of all, read by HazardQuality.auditSubjectGrounding.
+      final subjectMatch =
+          RegExp(r'"mainSubject"\s*:\s*"([^"]*)"').firstMatch(json);
       // Carried through for the same reason as the inventory: HazardQuality's
       // scene-relevance rule reads it, and a truncated response that dropped it
       // would let a "Missing PPE" row survive into a conference-hall report.
@@ -1041,6 +1044,7 @@ $causeBlock
 
       final result = <String, dynamic>{
         'sceneInventory': inventoryMatch?.group(1) ?? '',
+        if (subjectMatch != null) 'mainSubject': subjectMatch.group(1),
         if (sceneTypeMatch != null) 'sceneType': sceneTypeMatch.group(1),
         if (wheelCheck != null) 'wheelCheck': wheelCheck,
         if (lineOfFire != null) 'lineOfFire': lineOfFire,

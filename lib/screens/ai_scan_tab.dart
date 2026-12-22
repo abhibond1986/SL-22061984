@@ -49,6 +49,7 @@ import '../services/mamr_service.dart';
 import '../services/assignment_notifications.dart';
 import '../services/assignment_inbox.dart';
 import '../services/incident_assign.dart';
+import '../widgets/statutory_info.dart';
 import '../widgets/mamr_area_picker.dart';
 
 class AIScanTab extends StatefulWidget {
@@ -75,6 +76,12 @@ class _AIScanTabState extends State<AIScanTab> {
   /// The exact bytes the last analysis ran on, kept so a "Re-analyse" writes its
   /// result under the same content hash. See [_analyze].
   Uint8List? _analysedBytes;
+
+  /// ★ 2026-12-22: the photo exactly as picked (downscaled, NO GPS stamp).
+  /// The watermark is drawn onto [_imageBytes] in the background, so any
+  /// analysis started after it landed used to send the AI the stamped copy —
+  /// on a portrait photo the stamp's text covers much of the frame.
+  Uint8List? _cleanBytes;
   bool       _analyzing = false;
   Map<String, dynamic>? _result;
   // Pristine snapshot of the AI output the moment analysis finished, so we can
@@ -186,12 +193,14 @@ class _AIScanTabState extends State<AIScanTab> {
     AdminMasterData.revision.addListener(_loadMasterData);
     _loadMamr();
     MamrService.revision.addListener(_loadMamr);
-    // Offline → open on "Write observation", which needs no network.
+    MamrService.visibleForCurrentUser.addListener(_onMamrAccess);
+    // Offline → open on "Write observation", which needs no network. Only for
+    // MAMR users: the typed observation is an MAMR entry.
     NetworkChecker.hasInternet().then((ok) {
       if (!mounted) return;
       setState(() {
         _online = ok;
-        if (!ok && _result == null && !_analyzing) _manualMode = true;
+        if (!ok && _mamrOn && _result == null && !_analyzing) _manualMode = true;
       });
     }).catchError((_) {});
     MamrService.pendingArea.addListener(_adoptPendingArea);
@@ -241,6 +250,7 @@ class _AIScanTabState extends State<AIScanTab> {
       _pickedFile ??= job.pickedFile;
       _imageBytes = job.previewBytes;
       _analysedBytes = job.bytes;
+      _cleanBytes = job.bytes; // the job keeps the un-stamped analysis bytes
       if (job.location != null) {
         _capturedLocation = job.location;
         if (job.location!.isValid && _locationController.text.isEmpty) {
@@ -495,15 +505,37 @@ class _AIScanTabState extends State<AIScanTab> {
     });
   }
 
-  MamrArea? get _mamrArea =>
-      _mamrAreaId == null ? null : _mamrReg.byId(_mamrAreaId!);
+  /// ★ 2026-12-22 (round 2): the AI Hazard Scan is for EVERY user; the MAMR
+  /// section of this tab (area picker, area requirement on save, "Write
+  /// observation", MAMR titles) only for users with MAMR access — admin, SED,
+  /// or an explicit grant (MamrVisibility).
+  bool get _mamrOn => MamrService.visibleForCurrentUser.value;
+
+  void _onMamrAccess() {
+    if (!mounted) return;
+    setState(() {
+      if (!_mamrOn) {
+        _manualMode = false;
+        _mamrAreaId = null;
+        _mamrDept = null;
+      }
+    });
+  }
+
+  /// The selected area — always null for a user without MAMR access, so an
+  /// area chosen before access was withdrawn can never be filed.
+  MamrArea? get _mamrArea => !_mamrOn || _mamrAreaId == null
+      ? null
+      : _mamrReg.byId(_mamrAreaId!);
 
   /// Display label of the register's plant ("ASP — Alloy Steels Plant"), set
   /// by [_loadMamr]. The incident's `plant` uses it so a report filed by an
   /// admin or contractor for ASP lands in ASP, not in the filer's own plant.
   String _mamrPlantLabel = '';
 
-  Widget _mamrPicker({bool compact = false}) => MamrAreaPicker(
+  Widget _mamrPicker({bool compact = false}) => !_mamrOn
+      ? const SizedBox.shrink()
+      : MamrAreaPicker(
         plants: _mamrPlants,
         plant: _mamrPlant,
         register: _mamrReg,
@@ -653,6 +685,7 @@ class _AIScanTabState extends State<AIScanTab> {
   void dispose() {
     AdminMasterData.revision.removeListener(_loadMasterData);
     MamrService.revision.removeListener(_loadMamr);
+    MamrService.visibleForCurrentUser.removeListener(_onMamrAccess);
     MamrService.pendingArea.removeListener(_adoptPendingArea);
     // Only the listener goes. The analysis itself is deliberately NOT touched:
     // it belongs to ScanJobs and must keep running while the user is elsewhere
@@ -746,6 +779,7 @@ class _AIScanTabState extends State<AIScanTab> {
     setState(() {
       _pickedFile     = picked;
       _imageBytes     = bytes;
+      _cleanBytes     = bytes;
       // A new photo invalidates the previous run's byte snapshot, or a
       // re-analyse could be sent the OLD image. Same for the analysis snapshot.
       _analysedBytes  = null;
@@ -948,8 +982,9 @@ class _AIScanTabState extends State<AIScanTab> {
   /// this photo. Synchronous throughout, so the id is available to the caller
   /// before any of that work can resume.
   String? _analyze({bool forceRefresh = false}) {
-    final Uint8List? bytes =
-        forceRefresh ? (_analysedBytes ?? _imageBytes) : _imageBytes;
+    final Uint8List? bytes = forceRefresh
+        ? (_analysedBytes ?? _cleanBytes ?? _imageBytes)
+        : (_cleanBytes ?? _imageBytes);
     if (bytes == null) return null;
     _analysedBytes = bytes;
 
@@ -2121,7 +2156,8 @@ class _AIScanTabState extends State<AIScanTab> {
 
     // MAMR: an observation belongs to an area, and the area decides who must
     // comply. No area, no filing — same rule as the analysis guard above.
-    if (_mamrArea == null) {
+    // Only for MAMR users: everyone else files an ordinary AI hazard scan.
+    if (_mamrOn && _mamrArea == null) {
       _snack(
           _mamrReg.isEmpty
               ? 'MAMR areas are not set up for ${_mamrPlant.isEmpty ? 'your plant' : _mamrPlant} — contact your SED.'
@@ -3075,7 +3111,9 @@ class _AIScanTabState extends State<AIScanTab> {
 
     final incident = <String, dynamic>{
       'id':              DateTime.now().millisecondsSinceEpoch.toString(),
-      'title':           'MAMR: ${firstHazard.toString()}',
+      // Plain hazard title; "MAMR: <area>" is set below only when an area
+      // was chosen (MAMR users).
+      'title':           firstHazard.toString(),
       'plant':           _mamrPlantLabel.isNotEmpty
                          ? _mamrPlantLabel
                          : (user['plant']?.toString() ?? 'SSO Ranchi'),
@@ -3433,6 +3471,7 @@ class _AIScanTabState extends State<AIScanTab> {
     setState(() {
       _pickedFile      = null; _imageBytes = null;
       _analysedBytes   = null;
+      _cleanBytes      = null;
       // Cleared with _result, not left dangling: a snapshot of the PREVIOUS
       // photo's analysis is what the edit-diff feedback loop would compare
       // against if anything ever read it before the next analysis lands.
@@ -3471,8 +3510,10 @@ class _AIScanTabState extends State<AIScanTab> {
       child: SafeArea(child: Column(children: [
         if (widget.showAppBar)
           UniversalAppBar(
-            title: I18n.t('aiScan.title'),
-            subtitle: I18n.t('aiScan.subtitle'),
+            title: _mamrOn ? I18n.t('aiScan.title') : I18n.t('aiScan.titlePlain'),
+            subtitle: _mamrOn
+                ? I18n.t('aiScan.subtitle')
+                : I18n.t('aiScan.subtitlePlain'),
             user: widget.user,
             toggleTheme: widget.toggleTheme,
             onSignOut: widget.onSignOut,
@@ -3546,6 +3587,10 @@ class _AIScanTabState extends State<AIScanTab> {
     // and redBeacon/accentBeacon land on 5.98/5.55:1 — the exact figures their own
     // comments in main.dart claim, since both were calibrated ON darkCard.
     final cardBg = sl.surface;
+    if (!_mamrOn) {
+      // Plain AI Hazard Scan — no area picker, no "Write observation".
+      return Column(children: [..._aiCaptureChildren(sl, cardBg)]);
+    }
     return Column(children: [
       _mamrPicker(),
       const SizedBox(height: 12),
@@ -4321,7 +4366,7 @@ class _AIScanTabState extends State<AIScanTab> {
       // MAMR area + category — editable until saved, so a photo taken first
       // can still be tagged before filing.
       _mamrPicker(compact: true),
-      const SizedBox(height: 12),
+      if (_mamrOn) const SizedBox(height: 12),
 
       // ★ Online/offline source badge — makes it obvious whether this report
       // came from the live AI or the offline knowledge-base fallback.
@@ -5029,6 +5074,14 @@ class _AIScanTabState extends State<AIScanTab> {
                               Expanded(child: Text(regText,
                                 style: TextStyle(color: sl.text1, fontSize: SLText.minBadge,
                                   fontWeight: FontWeight.w700, height: 1.3))),
+                              // ★ 2026-12-22: the cited clause's text, from the
+                              // statutory knowledge base.
+                              if (hm['regulationRef'] is Map)
+                                StatutoryInfoButton(
+                                  refs: StatutoryInfoButton.refsOf(hm['regulationRef']),
+                                  heading: 'Cited regulation',
+                                  subject: hm['name']?.toString() ?? '',
+                                  size: 14),
                             ]),
                             if (scored)
                               Padding(
@@ -5047,20 +5100,10 @@ class _AIScanTabState extends State<AIScanTab> {
                       )),
                   // ★ 2026-12-22: legal basis from the statutory knowledge base
                   // (Safety Acts & rules folder) — current law first.
-                  if ((hm['legalBasis']?.toString() ?? '').trim().isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Row(crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 1, right: 4),
-                          child: Icon(Icons.menu_book_outlined,
-                              size: 11, color: sl.accentText)),
-                        Expanded(child: Text(
-                          'Legal basis: ${hm['legalBasis']}',
-                          style: TextStyle(color: sl.text2,
-                              fontSize: SLText.minBadge, height: 1.3))),
-                      ])),
+                  // Compact line + "i" (hover / tap) with the full requirement.
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: LegalBasisLine(hazard: hm, fontSize: SLText.minBadge)),
                   // Confidence for THIS hazard, plus the human-check flag.
                   if (scored && conf != null)
                     Padding(

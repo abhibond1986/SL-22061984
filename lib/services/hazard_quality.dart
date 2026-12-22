@@ -176,6 +176,9 @@ class HazardQuality {
       // only answer about the wagon is its wheelCheck, the table is empty
       // until this runs. Every audit below then judges the filed row like any
       // other.
+      // ★ 2026-12-22: BEFORE everything — a finding about an object the model
+      // never said was in the photograph is a prompt echo, not an observation.
+      auditSubjectGrounding(result);
       final wheelFiled = auditWheelCheck(result);
       // Same reason, same place: the model's REQUIRED line-of-fire answer can
       // be the only record of a worker in a path, so it is turned into rows
@@ -1496,6 +1499,181 @@ class HazardQuality {
   // seeing, with the model's own words as the evidence and absence check, and
   // only when those words are a real, unhedged check. "unclear" goes to the
   // verify-on-site list, never the table.
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  SUBJECT GROUNDING — no findings about objects that are not in the photo
+  // ═══════════════════════════════════════════════════════════════════════
+  //
+  // ★ 2026-12-22, user report: a photograph of a GRAB BUCKET hanging over an
+  // ore stockpile (nobody beneath it) was reported as "Wagon without scotch
+  // blocks", HIGH, with the summary "the bare rail ahead of and behind the
+  // wheels confirms the absence of chocks" — the prompt's own rolling-stock
+  // example, nearly word for word. A model that skims a long prompt copies its
+  // most vivid worked example. The prompt now asks for "mainSubject" first;
+  // this rule enforces it: a finding about a distinctive object class is
+  // WITHDRAWN when neither "mainSubject" nor "sceneInventory" mentions that
+  // class at all. Withdrawn, not deleted — kept under [kWithdrawnKey] with the
+  // reason, the same bookkeeping the conference-hall rule uses.
+  //
+  // Only DISTINCTIVE classes are policed (a wagon, a gas cylinder, a conveyor
+  // belt …): a word like "structure" or "floor" fits almost any frame, and the
+  // rule would then start withdrawing real findings.
+
+  static const String kSubjectFlag = '_subjectGroundingChecked';
+
+  /// (class, words that put a finding in the class, words that ground it)
+  static final List<(String, RegExp, RegExp)> _subjectClasses = [
+    (
+      'rail vehicle',
+      RegExp(r'\b(wagons?|locomotives?|locos?|rolling stock|scotch|wheel ?chocks?|'
+          r'transfer car|ladle car|torpedo|bogies?|rakes?|rail (?:car|vehicle|trolley))\b',
+          caseSensitive: false),
+      // The VEHICLE itself must be described — rails or wheels alone do not
+      // ground it (crane rails, conveyor wheels, a trolley hoist).
+      RegExp(r'\b(wagons?|locomotives?|locos?|bogies?|transfer car|ladle car|'
+          r'torpedo|rakes?|trains?|rolling stock|rail (?:car|vehicle|trolley))\b',
+          caseSensitive: false),
+    ),
+    (
+      'gas cylinder',
+      // Gas context required: "hydraulic cylinder" is not in this class.
+      RegExp(r'\b(gas cylinders?|oxygen cylinders?|acetylene|lpg cylinders?|'
+          r'cylinder (?:cap|valve|trolley|storage|bank)|'
+          r'cylinders? (?:not chained|unchained|stored|lying))\b',
+          caseSensitive: false),
+      RegExp(r'\b(cylinders?|bottles?|acetylene|oxygen|lpg|gas)\b', caseSensitive: false),
+    ),
+    (
+      'conveyor',
+      // Not plain "belt": a safety belt is a harness.
+      RegExp(r'\b(conveyors?|conveyor belt|belt conveyor|idlers?|tail pulley|'
+          r'head pulley)\b',
+          caseSensitive: false),
+      RegExp(r'\b(conveyors?|belts?|idlers?|pulleys?|galler(?:y|ies))\b', caseSensitive: false),
+    ),
+    (
+      'ladder or scaffold',
+      RegExp(r'\b(ladders?|scaffold(?:ing|s)?)\b', caseSensitive: false),
+      RegExp(r'\b(ladders?|scaffold(?:ing|s)?|rungs?|staging)\b', caseSensitive: false),
+    ),
+    (
+      'electrical equipment',
+      RegExp(r'\b(electrical panel|panel door|switchboard|junction box|live cable|'
+          r'exposed (?:wire|wiring|cable)|earthing)\b', caseSensitive: false),
+      RegExp(r'\b(panels?|switch\w*|cables?|wir(?:e|es|ing)|junction|electrical|'
+          r'distribution board|db)\b', caseSensitive: false),
+    ),
+  ];
+
+  static final RegExp _sentenceSplit = RegExp(r'(?<=[.!?])\s+');
+
+  /// Returns the number of findings withdrawn.
+  static int auditSubjectGrounding(Map<String, dynamic> result) {
+    if (result[kSubjectFlag] == true) return 0;
+    result[kSubjectFlag] = true;
+    final subject = _str(result['mainSubject']);
+    final inventory = _str(result['sceneInventory']);
+    final ground = '$subject $inventory';
+    // No description of the frame at all: nothing to judge against.
+    if (subject.isEmpty && inventory.split(RegExp(r'\s+')).length < 6) return 0;
+
+    final ungrounded = <String>{
+      for (final c in _subjectClasses)
+        if (!c.$3.hasMatch(ground)) c.$1,
+    };
+    if (ungrounded.isEmpty) return 0;
+    String? classOf(String text) {
+      for (final c in _subjectClasses) {
+        if (ungrounded.contains(c.$1) && c.$2.hasMatch(text)) return c.$1;
+      }
+      return null;
+    }
+
+    final shown = subject.isNotEmpty ? subject : inventory;
+    final shortShown = shown.length > 90 ? '${shown.substring(0, 87)}…' : shown;
+
+    // 1. The wheel check is meaningless without a rail vehicle.
+    if (ungrounded.contains('rail vehicle') && result[kWheelCheckKey] != null) {
+      result['_wheelCheckUngrounded'] = result.remove(kWheelCheckKey);
+    }
+
+    // 2. Line-of-fire paths whose source is an ungrounded object.
+    final lof = result[kLineOfFireKey];
+    if (lof is Map && lof['paths'] is List) {
+      final paths = (lof['paths'] as List).whereType<Map>().toList();
+      final keep = [
+        for (final p in paths)
+          if (classOf('${p['source'] ?? ''} ${p['evidence'] ?? ''} '
+                  '${p['exposure'] ?? ''}') ==
+              null)
+            p,
+      ];
+      if (keep.length != paths.length) {
+        lof['paths'] = keep;
+        if (keep.isEmpty) {
+          lof['verdict'] = 'NONE';
+          lof['reason'] = 'Path withdrawn: object not in the photograph';
+        }
+      }
+    }
+
+    // 3. Findings.
+    final raw = result['hazards'];
+    final withdrawn = <Map<String, dynamic>>[];
+    if (raw is List) {
+      final keep = <dynamic>[];
+      for (final h in raw) {
+        if (h is! Map) {
+          keep.add(h);
+          continue;
+        }
+        final m = h.cast<String, dynamic>();
+        final cls = classOf('${_str(m['name'])} ${_str(m['description'])} '
+            '${_str(m['visualEvidence'])}');
+        if (cls == null) {
+          keep.add(h);
+          continue;
+        }
+        m['withdrawnReason'] = 'Withdrawn: the finding is about a $cls, but the '
+            'photograph was described as "$shortShown" with no $cls in it — '
+            'the AI repeated an example instead of observing this frame.';
+        withdrawn.add(m);
+      }
+      if (withdrawn.isNotEmpty) result['hazards'] = keep;
+    }
+
+    // 4. Summary sentences about the ungrounded object.
+    final summary = _str(result['summary']);
+    if (summary.isNotEmpty) {
+      final sentences = summary.split(_sentenceSplit);
+      final kept = sentences.where((t) => classOf(t) == null).toList();
+      if (kept.length != sentences.length) {
+        result['summaryBeforeSubjectAudit'] = summary;
+        result['summary'] = kept.isNotEmpty
+            ? kept.join(' ')
+            : 'The photograph shows $shortShown.';
+      }
+    }
+
+    if (withdrawn.isEmpty) return 0;
+    final existing = result[kWithdrawnKey];
+    result[kWithdrawnKey] = <Map<String, dynamic>>[
+      if (existing is List)
+        for (final e in existing)
+          if (e is Map) e.cast<String, dynamic>(),
+      ...withdrawn,
+    ];
+    final left = result['hazards'];
+    if (left is! List || left.isEmpty) {
+      final overall = _str(result['overallRisk']);
+      if (overall.isNotEmpty) result['overallRiskBeforeSubjectAudit'] = overall;
+      result['overallRisk'] = 'LOW';
+      final score = _asInt(result['riskScore']);
+      if (score != null) result['riskScoreBeforeSubjectAudit'] = score;
+      result['riskScore'] = 15;
+    }
+    return withdrawn.length;
+  }
 
   static const String kWheelCheckKey = 'wheelCheck';
   static const String kWheelCheckFlag = '_wheelCheckFiled';

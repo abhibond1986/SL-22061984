@@ -390,9 +390,31 @@ class StatutoryPack {
   /// other statute, standards and guidelines, and the repealed Factories Act
   /// last as a cross-reference. Weak matches are dropped rather than shown:
   /// this line is displayed as fact, not handed to a model to judge.
+  ///
+  /// ★ 2026-12-22: [name] (the hazard's own title) must be COVERED — an
+  /// extract has to contain at least two of the title's key words (one, if
+  /// the title has only one). The description's generic vocabulary ("risk",
+  /// "failure", "workers", "collapse") otherwise pulled in "Notice of
+  /// accidents" for "Structural corrosion on beams".
   List<SkbHit> legalBasisFor(String hazardText,
-      {String state = '', int limit = 3}) {
-    final hits = search(hazardText, state: state, limit: 8, perDoc: 1);
+      {String name = '', String state = '', int limit = 3}) {
+    final nameKeys = SkbText.tokens(name)
+        .where((t) => !_genericHazardWords.contains(t))
+        .toSet();
+    final query = name.isEmpty ? hazardText : '$name $name $hazardText';
+    var hits = search(query, state: state, limit: 12, perDoc: 1);
+    // Specialist documents only for their own subject.
+    hits = hits.where((h) {
+      final need = _specialistSubject[h.doc.id];
+      return need == null || need.hasMatch(hazardText) || need.hasMatch(name);
+    }).toList();
+    if (nameKeys.isNotEmpty) {
+      final need = nameKeys.length >= 2 ? 2 : 1;
+      hits = hits.where((h) {
+        final have = SkbText.tokens('${h.ref} ${h.text}').toSet();
+        return nameKeys.where(have.contains).length >= need;
+      }).toList();
+    }
     if (hits.isEmpty) return const [];
     final top = hits.map((h) => h.score).reduce(math.max);
     // Current law first, then by relevance, the repealed Act last. Sorting
@@ -416,6 +438,108 @@ class StatutoryPack {
     return out;
   }
 
+  /// Single-subject documents: cited as a hazard's legal basis only when the
+  /// hazard is about that subject. OISD-180 (lightning) has a "Control of
+  /// Fugitive Emission" clause about lightning-ignited vapour, which was being
+  /// attached to a DUST plume.
+  static final Map<String, RegExp> _specialistSubject = {
+    'OISD-180': RegExp(r'lightning|arrester|arrestor|earth', caseSensitive: false),
+    'OISD-144': RegExp(r'\blpg\b|propane|liquefied petroleum', caseSensitive: false),
+    'PROPANE-CL': RegExp(r'\blpg\b|propane', caseSensitive: false),
+    'IS15201-2002': RegExp(r'hydrogen|\bh2\b', caseSensitive: false),
+    'NASA-H2': RegExp(r'hydrogen|\bh2\b', caseSensitive: false),
+    'IS4263-1967': RegExp(r'chlorine|\bcl2\b', caseSensitive: false),
+    'IS10553-1-1983': RegExp(r'chlorine|\bcl2\b', caseSensitive: false),
+    'AP-SG33-O2': RegExp(r'oxygen|\bo2\b', caseSensitive: false),
+    'IS2379-1990': RegExp(r'pipe|colour|color|identification', caseSensitive: false),
+    'IS6665-1972': RegExp(r'light|illumin|lux|dark', caseSensitive: false),
+    'IS2190-1992': RegExp(r'extinguisher|fire', caseSensitive: false),
+    'CEA-2023': RegExp(r'electr|cable|panel|wir|earth|voltage|switch|transformer|'
+        r'substation|lightning|shock', caseSensitive: false),
+    'SMPV-2016': RegExp(r'pressure vessel|receiver|tank|storage vessel|cylinder|'
+        r'compress', caseSensitive: false),
+    'GCR-2016': RegExp(r'cylinder', caseSensitive: false),
+    'IPSS-DEMO-2017': RegExp(r'demoli|dismantl', caseSensitive: false),
+  };
+
+  /// Words in a hazard title that say nothing about its subject.
+  static const Set<String> _genericHazardWords = {
+    'visible', 'risk', 'hazard', 'unsafe', 'condition', 'act', 'potential',
+    'worker', 'person', 'people', 'area', 'plant', 'near', 'without', 'missing',
+    'poor', 'lack', 'inadequate', 'improper', 'exposed', 'expos', 'no', 'not',
+    'damag', 'damage', 'observ', 'possible', 'general', 'issue',
+  };
+
+  /// "r.23 Ventilation, temperature…" → "r.23"; "SG-32 cl.4.0 PROCESS…" →
+  /// "SG-32 cl.4.0". The compact reference shown on screen.
+  static String shortClause(String clause) {
+    final out = <String>[];
+    for (final t in clause.replaceAll(' (contd.)', '').split(' ')) {
+      if (RegExp(r'^(SG-\d{2}|(s|r|reg|cl)\.\d[\w.()]*)$').hasMatch(t)) {
+        out.add(t);
+      } else {
+        break;
+      }
+    }
+    return out.join(' ');
+  }
+
+  /// "[OSHWC-CR-2026 r.23]" — document id and clause number only.
+  static String shortCitation(SkbHit h) {
+    final c = shortClause(h.clause);
+    return '${h.doc.id}${c.isEmpty ? '' : ' $c'}';
+  }
+
+  /// What a reader must know about relying on this document — shown in the
+  /// "i" popup beside every reference.
+  static String caveatFor(SkbDoc d) {
+    final out = <String>[];
+    if (d.isRepealedAct) {
+      out.add('The Factories Act 1948 was repealed on 21-11-2025 by the OSH Code '
+          '2020 (s.143(1)(a)). Shown as the earlier provision; rules made under it '
+          'are saved only where not contrary to the Code.');
+    } else if (d.isCurrentLaw) {
+      out.add('Current law: in force from 21-11-2025.');
+    } else if (d.status == 'saved') {
+      out.add('State Factories Rules are saved only where not contrary to the OSH '
+          'Code 2020 (s.143(3)). Check whether the state has notified its own '
+          'OSH rules — if so, those replace this rule.');
+    } else if (d.status == 'superseded') {
+      out.add('Superseded — for historical comparison only.');
+    }
+    switch (d.force) {
+      case 'B':
+        out.add('BIS standard: voluntary unless a statute, rule, licence or '
+            'contract makes it mandatory.');
+      case 'G':
+        out.add('Government / sector guideline: minimum good practice; the more '
+            'stringent applicable requirement governs.');
+      case 'C':
+        out.add('SAIL / plant document.');
+      case 'M':
+        out.add('Model rules: not binding by themselves.');
+    }
+    if (d.noisy) out.add('Scanned / OCR text — verify numbers against the PDF.');
+    return out.join(' ');
+  }
+
+  /// Everything the "i" popup shows for one reference, as a plain map so it
+  /// can be stored on the hazard and synced (another device may not have
+  /// the same pack version).
+  static Map<String, dynamic> refDetails(SkbHit h, {String query = ''}) => {
+        'cite': h.citation,
+        'short': shortCitation(h),
+        'doc': h.doc.id,
+        'title': h.doc.title,
+        'label': h.doc.label,
+        'clause': h.clause,
+        'page': h.page,
+        'excerpt': excerpt(h.text, query, 600),
+        'caveat': caveatFor(h.doc),
+        'current': h.doc.isCurrentLaw,
+        'repealed': h.doc.isRepealedAct,
+      };
+
   /// One-line rendering of [legalBasisFor] for the report / PDF.
   static String legalBasisLine(List<SkbHit> hits) => hits
       .map((h) => h.doc.isRepealedAct ? 'earlier ${h.citation}' : h.citation)
@@ -424,7 +548,11 @@ class StatutoryPack {
   /// Whether [citation] names a document in the pack AND a clause that exists
   /// in it ("OSH-2020 s.22", "[MOS-SG-2019, SG-02 cl.3.4]", "CEA-2023 reg.43",
   /// "IS 9474 cl.3.2"). A document id alone is not enough.
-  bool containsCitation(String citation) {
+  bool containsCitation(String citation) => lookupCitation(citation) != null;
+
+  /// The clause a citation points to, or null when the document or the
+  /// clause is not in the pack. Same parsing as [containsCitation].
+  SkbHit? lookupCitation(String citation) {
     final c = citation.toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
     SkbDoc? doc;
     var di = -1;
@@ -450,7 +578,7 @@ class StatutoryPack {
         }
       }
     }
-    if (doc == null) return false;
+    if (doc == null) return null;
     // Parse the clause from what is left once the document id is removed —
     // otherwise "MOS-SG-2019" reads as guideline SG-20.
     final rest = c
@@ -461,17 +589,17 @@ class StatutoryPack {
     final cl = RegExp(r'\b(S|R|REG|CL|SEC|SECTION|RULE|CLAUSE)\.?\s*(\d+[A-Z]?(?:\.\d+)*)')
         .firstMatch(rest);
     final want = cl?.group(2);
-    if (sg == null && want == null) return false;
+    if (sg == null && want == null) return null;
     for (final ch in _chunks) {
       if ((ch[0] as num).toInt() != di) continue;
       final ref = '${ch[1]}'.toUpperCase();
       if (sg != null && !ref.startsWith('SG-$sg')) continue;
-      if (want == null) return true;
-      if (RegExp('(S|R|REG|CL)\\.${RegExp.escape(want)}(\\b|\\s|\$|\\.)').hasMatch(ref)) {
-        return true;
+      if (want == null ||
+          RegExp('(S|R|REG|CL)\\.${RegExp.escape(want)}(\\b|\\s|\$|\\.)').hasMatch(ref)) {
+        return SkbHit(doc, '${ch[1]}', (ch[2] as num).toInt(), '${ch[3]}', 0);
       }
     }
-    return false;
+    return null;
   }
 
   /// Topic-map rows ("where to look first") that match the query.

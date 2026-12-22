@@ -785,9 +785,12 @@ class GeminiVision {
 
   /// Stable content hash of the image bytes (fast, dependency-free).
   static String _contentHash(Uint8List bytes) {
-    // FNV-1a over a sampled subset (handles large images cheaply) plus length.
+    // FNV-1a over EVERY byte plus length. ★ 2026-12-22: this sampled ~2,048
+    // bytes, so two different photos of the same size could share a cache key
+    // and one would be served the other's report. Scan images are ≤ ~300 KB
+    // (900 px, q72), so the full pass costs about a millisecond.
     int h = 0x811c9dc5;
-    final step = bytes.length > 4096 ? bytes.length ~/ 2048 : 1;
+    const step = 1;
     for (int i = 0; i < bytes.length; i += step) {
       h ^= bytes[i];
       h = (h * 0x01000193) & 0xFFFFFFFF;
@@ -943,7 +946,10 @@ HOW TO USE IT:
   ///   7 — 2026-11-06: "summary" asked for as one flowing paragraph; the old
   ///       template's "Sentence 1: … Sentence 2: …" labels were being copied
   ///       into the answer verbatim.
-  static const int kHazardPromptRev = 7;
+  ///   8 — 2026-12-22: "mainSubject" field + de-primed rolling-stock rule,
+  ///       after a grab-bucket photo was reported as "Wagon without scotch
+  ///       blocks" — the prompt's own worked example, copied verbatim.
+  static const int kHazardPromptRev = 8;
 
   static Future<Map<String, dynamic>?> _readCachedResult(String hash) async {
     try {
@@ -3930,23 +3936,13 @@ photograph, because the evidence is right there in the pixels:
   material, an access route no vehicle could pass.
 • UNCHOCKED CYLINDRICAL LOADS — coils, shells, pipes or drums standing or lying
   in a yard without chocks or cradles.
-• STABLED ROLLING STOCK WITHOUT SCOTCH BLOCKS — a wagon, locomotive, transfer
-  car, ladle car, bogie or trolley standing on rails with no scotch block /
-  wheel chock / skid at its wheels. A stationary rail vehicle must be secured
-  against rolling (SAIL SG/25: scotch block under the wheels when stationary);
-  a runaway crushes whoever is crossing, coupling or working beside the track,
-  and is invisible until it moves. When you inventory a rail vehicle, ALSO
-  inventory what is at each wheel you can see where the tread meets the rail.
-  If that contact point is in frame and the rail ahead of and behind the wheel
-  is bare, this is a PROVABLE absence — report it, normally HIGH, cite
-  FA 1948 S7A(2)(d), and state the check in "absenceCheck". It outranks track
-  housekeeping in the same frame and should be the headline finding. Corrective
-  action: scotch blocks on both sides of the wheels on both rails, hand brake
-  applied, stop board / red flag displayed. The bare rail at the wheel IS the
-  finding — do not add remarks about the hand brake or the far-side wheels,
-  which the frame cannot show; put "apply hand brake" in the corrective action
-  instead. If the wheels are cut off by the frame or hidden, say nothing about
-  scotch blocks.
+• ROLLING STOCK — ONLY IF A RAIL VEHICLE IS ACTUALLY IN THIS PHOTOGRAPH
+  (wagon, locomotive, transfer car, ladle car, bogie or rail trolley, with its
+  wheels on rails). Most photographs contain none: then ignore this item
+  completely and write nothing about wagons, wheels or scotch blocks. When one
+  IS visible and the wheel-on-rail contact is in frame, check the rail ahead of
+  and behind each visible wheel for a scotch block or chock (SAIL SG/25); a
+  bare rail there is a provable absence to report with its "absenceCheck".
 • AN UNIDENTIFIED RELEASE AT GROUND LEVEL — steam, smoke, gas or dust escaping
   from plant or ground. In an integrated steel works this may be carbon monoxide,
   which is colourless, odourless and the leading cause of fatal gas exposure, so
@@ -3955,6 +3951,13 @@ photograph, because the evidence is right there in the pixels:
 ═══════════════════════════════════════════════════════
 METHODOLOGY — INVENTORY FIRST, THEN JUDGE
 ═══════════════════════════════════════════════════════
+0. MAIN SUBJECT: Before anything else, name the most prominent object in the
+   photograph ("mainSubject"). The examples in these instructions (wagons,
+   cylinders, conveyors, ladders …) are NOT in your photograph unless you can
+   see them — never report a hazard because it was described here. Every
+   hazard must be about something you named in "mainSubject" or
+   "sceneInventory"; the app checks this and drops findings about objects you
+   did not see.
 1. INVENTORY: Write down what is ACTUALLY VISIBLE, before you think about
    hazards at all. This goes in the "sceneInventory" field and it is written
    FIRST, before "hazards". Name objects, people, equipment and surfaces in
@@ -4182,7 +4185,11 @@ wording, never findings.
     "correctiveAction" at most 25 · "absenceCheck" at most 20 · "where" at
     most 6 · "regulation" the reference only, no explanation.
 {
-  "sceneInventory": "<FIRST, before anything else: what is physically visible in
+  "mainSubject": "<FIRST: the single most prominent object in THIS photograph
+                   and what it is doing, max 10 words — e.g. 'grab bucket
+                   hanging from crane ropes over ore stockpile'. Look at the
+                   image, not at the examples in these instructions.>",
+  "sceneInventory": "<NEXT: what is physically visible in
                       this frame, in plain words. Objects, people, equipment,
                       surfaces, materials, and where they are. NO judgements, NO
                       hazards, NO absences. 25-50 words. Every hazard below must
@@ -4270,9 +4277,9 @@ FIELD RULES:
   the tread meets the rail head. "seen" = a block, wedge or chock is against a
   wheel. "not_seen" = the rail ahead of and behind the wheel is bare. "unclear"
   = the contact point is in frame but too dark, small or obscured to tell.
-  When it is "not_seen", ALSO file the hazard "Wagon without scotch blocks"
-  (HIGH, FA 1948 S7A(2)(d)) — loose ballast beside the same wheels is a
-  separate, lesser finding and never replaces it.
+  When it is "not_seen", also file a hazard for the unsecured vehicle in your
+  own words. OMIT "wheelCheck" ENTIRELY when no rail vehicle is in the frame —
+  a crane grab, bucket, ladle, skip or truck is NOT a rail vehicle.
 • "visualEvidence" is REQUIRED for every hazard — proves you actually see it.
 • per-hazard "confidence" is REQUIRED. The top-level "confidence" is your
   certainty about the ASSESSMENT AS A WHOLE (image quality, coverage), which is

@@ -489,6 +489,10 @@ class _MamrAdminPanelState extends State<MamrAdminPanel> {
             ],
             _stats(sl, depts.length, allPersons.length, unlinked),
             const SizedBox(height: 12),
+            if (widget.superAdmin) ...[
+              _accessCard(sl, allPersons),
+              const SizedBox(height: 12),
+            ],
             _uploadCard(sl),
             if (_error.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -611,6 +615,66 @@ class _MamrAdminPanelState extends State<MamrAdminPanel> {
                 if (c != null) _selectPlant(c);
               },
       );
+
+  /// ★ 2026-12-22: MAMR is disabled for every user until the admin grants it.
+  /// One button grants it to everyone in this plant's list who has an app
+  /// account (linked people); individual grants are in Admin → User
+  /// Management. Super admin only.
+  Widget _accessCard(SL sl, List<MamrPerson> persons) {
+    final linked = {
+      for (final p in persons)
+        if (p.isLinked) p.username.trim().toLowerCase(),
+    }..remove('');
+    return FutureBuilder<Set<String>>(
+      future: MamrService.getAccess(),
+      builder: (_, snap) {
+        final access = snap.data ?? const <String>{};
+        final missing = linked.where((u) => !access.contains(u)).toList();
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: sl.card,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: sl.border),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('MAMR access',
+                style: TextStyle(color: sl.text1, fontSize: 13.5, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Text(
+                'MAMR is hidden from every user until you grant access (admins and '
+                'SEDs always have it). ${access.length} user'
+                '${access.length == 1 ? '' : 's'} granted in total. '
+                '${linked.length} of the people in this list have an app account; '
+                '${missing.length} of them are not yet granted.',
+                style: TextStyle(color: sl.text3, fontSize: 12, height: 1.4)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF0F766E),
+                    foregroundColor: Colors.white),
+                onPressed: missing.isEmpty || _busy
+                    ? null
+                    : () async {
+                        final ok = await MamrService.setAccessMany(missing, true);
+                        if (!mounted) return;
+                        setState(() {});
+                        _toast(
+                            ok
+                                ? 'MAMR access granted to ${missing.length} people'
+                                : 'Granted on this device — will sync when online',
+                            ok ? const Color(0xFF0F766E) : AppColors.amber);
+                      },
+                icon: const Icon(Icons.how_to_reg_rounded, size: 16),
+                label: Text('Grant to ${missing.length} people in this list'),
+              ),
+            ]),
+          ]),
+        );
+      },
+    );
+  }
 
   Widget _stats(SL sl, int depts, int persons, int unlinked) {
     Widget tile(String n, String l, {Color? ink}) => Expanded(

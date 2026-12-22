@@ -116,7 +116,7 @@ void main() {
   // ── Legal basis for a scan hazard ──
   final lb = pack.legalBasisFor(
       'Unguarded conveyor tail pulley — nip point exposed, no fencing of machinery',
-      state: 'Jharkhand');
+      name: 'Unguarded conveyor tail pulley', state: 'Jharkhand');
   final line = StatutoryPack.legalBasisLine(lb);
   print('legal basis: $line');
   ok(lb.isNotEmpty && lb.length <= 3, 'legal basis has 1–3 references');
@@ -124,10 +124,46 @@ void main() {
       'legal basis never cites foreign or superseded documents');
   ok(!line.contains('FA-1948') || line.contains('earlier [FA-1948'),
       'Factories Act shown only as "earlier" cross-reference');
-  final lb2 = pack.legalBasisFor('Worker on scaffold at height without full body harness');
+  final lb2 = pack.legalBasisFor('Worker on scaffold at height without full body harness',
+      name: 'Worker at height without harness');
   print('legal basis: ${StatutoryPack.legalBasisLine(lb2)}');
   ok(lb2.any((h) => h.ref.startsWith('SG-02') || h.ref.startsWith('SG-21') || h.ref.startsWith('SG-11')),
       'height hazard → MoS working-at-height guideline');
+
+  // ── 2026-12-22: the screenshot's two rows ──
+  final corr = pack.legalBasisFor(
+      'Structural corrosion on beams Visible: Rust and deterioration on elevated '
+      'conveyor gallery beams. Risk of structural failure or collapse. Inspect and '
+      'repair corroded members; apply protective coatings.',
+      name: 'Structural corrosion on beams', state: 'West Bengal');
+  print('corrosion: ${StatutoryPack.legalBasisLine(corr)}');
+  ok(corr.every((h) => !h.ref.contains('Notice of accidents')),
+      'corrosion: no "notice of accidents" rule');
+  ok(corr.every((h) => h.doc.id != 'IPSS-DEMO-2017'),
+      'corrosion: no demolition guideline');
+  final dust = pack.legalBasisFor(
+      'Fugitive dust emission Visible: Grey dust plume rising from background stacks. '
+      'Inhalation hazard. Install exhaust ventilation at transfer points.',
+      name: 'Fugitive dust emission', state: 'West Bengal');
+  print('dust: ${StatutoryPack.legalBasisLine(dust)}');
+  ok(dust.isNotEmpty, 'dust: references found');
+  ok(dust.every((h) => h.doc.id != 'OISD-180'),
+      'dust: lightning guideline not cited for a dust plume');
+
+  // ── lookupCitation for the "i" beside the AI's own citation ──
+  final s14 = pack.lookupCitation('FA 1948 S14');
+  ok(s14 != null && s14.doc.id == 'FA-1948' && s14.ref.startsWith('s.14'),
+      'FA 1948 S14 resolves to FA-1948 s.14 (${s14?.citation})');
+  final s7a = pack.lookupCitation('FA 1948 S7A(2)(d)');
+  ok(s7a != null && s7a.ref.startsWith('s.7A'), 'S7A(2)(d) resolves to s.7A');
+  ok(pack.lookupCitation('FA 1948') == null, 'no clause → no lookup');
+  ok(StatutoryPack.shortClause('r.23 Ventilation, temperature and humidity') == 'r.23',
+      'short clause r.23');
+  ok(StatutoryPack.shortClause('SG-32 cl.4.0 PROCESS HAZARD ANALYSIS') == 'SG-32 cl.4.0',
+      'short clause SG-32 cl.4.0');
+  final det = StatutoryPack.refDetails(s14!, query: 'dust');
+  ok('${det['caveat']}'.contains('repealed'), 'FA reference carries the repeal caveat');
+  ok('${det['excerpt']}'.isNotEmpty && det['short'] == 'FA-1948 s.14', 'details for popup');
 
   // ── Citation existence check (used by the hazard validator) ──
   ok(pack.containsCitation('FA 1948 s.21'), 'FA-1948 s.21 exists');

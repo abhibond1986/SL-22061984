@@ -829,21 +829,17 @@ class MamrTally {
   }
 }
 
-/// ★ 2026-12-22 (owner request): MAMR stays INVISIBLE to a user until the
-/// admin has uploaded the MAMR list for that user's own plant/unit.
+/// ★ 2026-12-22 (owner decision, second round): the AI Hazard Scan is for
+/// EVERY user; the MAMR section (area picker, MAMR filing, "Write
+/// observation", Home MAMR card, Reports → MAMR, Profile → MAMR) is shown only
+/// to users who have been given MAMR access:
+///  * the super admin;
+///  * an SED of any plant (the admin made them the MAMR list manager);
+///  * a user the admin has explicitly granted MAMR access (master_data
+///    `mamr_access`, from Admin → User Management or Admin → MAMR Areas).
 ///
-/// "Uploaded" means the plant's register has at least one ACTIVE area
-/// ([MamrRegister.isEmpty] is false) — an all-deactivated register is not a
-/// list anyone can file against, so it does not unlock the feature either.
-///
-/// Who sees MAMR before that:
-///  * the super admin — they are the one uploading, and must be able to test;
-///  * an SED of ANY plant — the plant-scoped manager who maintains the list.
-///
-/// Org-level users (SSO, or an account whose plant/unit resolves to no
-/// plant code) have no "own" plant, so for them the feature unlocks as soon
-/// as ANY plant's list is uploaded — the same set [MamrService.fileablePlants]
-/// already offers them.
+/// (The first round tied visibility to "the plant's list has been uploaded";
+/// the owner replaced that with an explicit grant the same day.)
 ///
 /// Pure so it runs on the plain VM (tools/mamr_core_test.dart).
 class MamrVisibility {
@@ -852,15 +848,13 @@ class MamrVisibility {
   static bool decide({
     required bool isAdmin,
     required bool isSed,
-    required bool seesAllPlants,
-    required String ownPlant,
-    required Iterable<MamrRegister> registers,
-  }) {
-    if (isAdmin || isSed) return true;
-    final own = ownPlant.trim().toUpperCase();
-    if (seesAllPlants || own.isEmpty) {
-      return registers.any((r) => r.plant.isNotEmpty && !r.isEmpty);
-    }
-    return registers.any((r) => r.plant.trim().toUpperCase() == own && !r.isEmpty);
+    required bool isGranted,
+  }) =>
+      isAdmin || isSed || isGranted;
+
+  /// Whether [identities] (username / P.no, lower-case) appear in [access].
+  static bool granted(Set<String> identities, Iterable<String> access) {
+    final a = access.map((e) => e.trim().toLowerCase()).toSet();
+    return identities.any(a.contains);
   }
 }

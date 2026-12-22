@@ -145,6 +145,8 @@ class I18n extends ChangeNotifier {
     // "Gemini Vision" names a vendor that the tier chain may not even have used
     // for this photograph. The subtitle now says what the screen does.
     'aiScan.subtitle'      : 'My Area My Responsibility',
+    'aiScan.titlePlain'    : 'AI Hazard Scan',
+    'aiScan.subtitlePlain' : 'Photograph a hazard for AI analysis',
     'aiScan.capture'       : 'Capture',
     'aiScan.aiScan'        : 'AI Scan',
     'aiScan.review'        : 'Review',
@@ -376,6 +378,8 @@ class I18n extends ChangeNotifier {
 
     'aiScan.title'         : 'MAMR',
     'aiScan.subtitle'      : 'मेरा क्षेत्र, मेरी ज़िम्मेदारी',
+    'aiScan.titlePlain'    : 'AI खतरा स्कैन',
+    'aiScan.subtitlePlain' : 'AI विश्लेषण के लिए खतरे की फ़ोटो लें',
     'aiScan.capture'       : 'फोटो',
     'aiScan.aiScan'        : 'AI स्कैन',
     'aiScan.review'        : 'समीक्षा',
